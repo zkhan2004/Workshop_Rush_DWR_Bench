@@ -111,6 +111,8 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
+GitHub Actions also checks Python syntax, runs the test suite and executes a small three-day CP-SAT benchmark smoke test on pushes and pull requests targeting `main` or `research-upgrade`.
+
 ## Docker
 
 ```bash
