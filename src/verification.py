@@ -1,6 +1,4 @@
 
-"""Independent post-solve verifier: never trusts the optimizer or LLM blindly."""
-
 import pandas as pd
 
 
@@ -21,74 +19,97 @@ def verify_schedule(
 
     violations = []
 
-    # Identify scheduled jobs safely, including when the plan is empty.
-    scheduled = (
-        plan[plan.status == "SCHEDULED"].copy()
-        if not plan.empty
-        else pd.DataFrame()
-    )
+    # Handle empty plans safely.
+    if plan.empty:
+        return {
+            "valid": True,
+            "violation_count": 0,
+            "violations": [],
+            "scheduled_count": 0,
+            "escalated_count": 0
+        }
 
-    # Check duplicate, missing and unknown job assignments.
-    # An empty plan is accepted as valid when no decisions are provided.
-    if not plan.empty:
+    # Identify scheduled jobs.
+    scheduled = plan[
+        plan["status"] == "SCHEDULED"
+    ].copy()
 
-        duplicates = plan.job_id[plan.job_id.duplicated()].tolist()
+    # Check duplicate assignments.
+    duplicates = plan.loc[
+        plan["job_id"].duplicated(),
+        "job_id"
+    ].tolist()
 
-        for jid in duplicates:
-            violations.append({
-                "job_id": jid,
-                "rule": "duplicate_job_assignment"
-            })
+    for jid in duplicates:
+        violations.append({
+            "job_id": jid,
+            "rule": "duplicate_job_assignment"
+        })
 
-        missing = set(bookings.job_id) - set(plan.job_id)
+    # Check missing job decisions.
+    missing = set(bookings["job_id"]) - set(plan["job_id"])
 
-        for jid in sorted(missing):
-            violations.append({
-                "job_id": jid,
-                "rule": "missing_job_decision"
-            })
+    for jid in sorted(missing):
+        violations.append({
+            "job_id": jid,
+            "rule": "missing_job_decision"
+        })
 
-        unknown = set(plan.job_id) - set(bookings.job_id)
+    # Check unknown jobs.
+    unknown = set(plan["job_id"]) - set(bookings["job_id"])
 
-        for jid in sorted(unknown):
-            violations.append({
-                "job_id": jid,
-                "rule": "unknown_job"
-            })
+    for jid in sorted(unknown):
+        violations.append({
+            "job_id": jid,
+            "rule": "unknown_job"
+        })
 
-    # Check individual scheduling constraints.
+    # Validate individual scheduled assignments.
     for r in scheduled.to_dict("records"):
 
         jid = r["job_id"]
+
+        # Avoid errors for unknown job IDs.
+        if jid not in jobs:
+            continue
+
         j = jobs[jid]
 
-        b = baymap.get(r["bay_id"])
-        t = techmap.get(r["technician_id"])
+        bay_id = r["bay_id"]
+        tech_id = r["technician_id"]
 
+        b = baymap.get(bay_id)
+        t = techmap.get(tech_id)
+
+        # Bay equipment compatibility.
         if not b or j["required_skill"] not in b["equipment"]:
             violations.append({
                 "job_id": jid,
                 "rule": "bay_equipment"
             })
 
+        # Technician skill compatibility.
         if not t or j["required_skill"] not in t["skills"]:
             violations.append({
                 "job_id": jid,
                 "rule": "technician_skill"
             })
 
-        if r["bay_id"] in unavailable_bays:
+        # Bay availability.
+        if bay_id in unavailable_bays:
             violations.append({
                 "job_id": jid,
                 "rule": "bay_offline"
             })
 
-        if r["technician_id"] in absent_technicians:
+        # Technician availability.
+        if tech_id in absent_technicians:
             violations.append({
                 "job_id": jid,
                 "rule": "technician_absent"
             })
 
+        # Technician shift constraints.
         if t and (
             r["start_min"] < t["shift_start"]
             or r["end_min"] > t["shift_end"]
@@ -98,6 +119,7 @@ def verify_schedule(
                 "rule": "shift_window"
             })
 
+        # Workshop operating window and job release.
         if (
             r["start_min"] < j.get("release_min", 0)
             or r["end_min"] > 600
@@ -107,40 +129,41 @@ def verify_schedule(
                 "rule": "workshop_window_or_release"
             })
 
-    # Check bay and technician overlaps.
-    # Skip overlap checks when no jobs are scheduled.
-    if not scheduled.empty:
+    # Check resource overlaps.
+    for resource, rule in [
+        ("bay_id", "bay_overlap"),
+        ("technician_id", "technician_overlap")
+    ]:
 
-        for resource, col in [
-            ("bay_id", "bay_overlap"),
-            ("technician_id", "technician_overlap")
-        ]:
+        for rid, group in scheduled.sort_values(
+            "start_min"
+        ).groupby(resource):
 
-            for rid, g in scheduled.sort_values("start_min").groupby(resource):
+            previous_end = None
 
-                prev = None
+            for r in group.to_dict("records"):
 
-                for r in g.to_dict("records"):
+                if (
+                    previous_end is not None
+                    and r["start_min"] < previous_end
+                ):
+                    violations.append({
+                        "job_id": r["job_id"],
+                        "rule": rule,
+                        "resource": rid
+                    })
 
-                    if prev and r["start_min"] < prev["end_min"]:
-                        violations.append({
-                            "job_id": r["job_id"],
-                            "rule": col,
-                            "resource": rid
-                        })
+                previous_end = max(
+                    previous_end or r["end_min"],
+                    r["end_min"]
+                )
 
-                    if prev is None or r["end_min"] > prev["end_min"]:
-                        prev = r
-
-    # Return independent verification results.
     return {
         "valid": len(violations) == 0,
         "violation_count": len(violations),
         "violations": violations,
         "scheduled_count": int(len(scheduled)),
-        "escalated_count": (
-            int((plan.status == "ESCALATED").sum())
-            if not plan.empty
-            else 0
+        "escalated_count": int(
+            (plan["status"] == "ESCALATED").sum()
         )
     }
