@@ -89,8 +89,8 @@ The script generates the requested dataset, then evaluates up to 30 generated da
 
 The script writes:
 
-- `data/benchmark_results_sample.csv` — per-day metrics, final solver status, number of CP-SAT calls (including verifier-driven replans), final and total solver wall time, verification result and any error.
-- `data/benchmark_summary_sample.json` — generated-day count, requested and attempted evaluation counts, completed evaluation days, total CP-SAT calls, total solver wall time, error count, per-call time limit and solver-status distribution.
+- `data/benchmark_results_sample.csv` — per-day metrics, final solver status, every CP-SAT attempt status, number of CP-SAT calls (including verifier-driven replans), final and total solver wall time, verification result and any error.
+- `data/benchmark_summary_sample.json` — generated-day count, requested and attempted evaluation counts, completed evaluation days, total CP-SAT calls, total solver wall time, error count, per-call time limit, final evaluation-status distribution and per-attempt CP-SAT status distribution.
 
 Do not state that 2,000 days were solver-evaluated when only 30 were selected. Report separately: generated dataset size, number of solver calls that returned a status, solver status counts, time limit per call, seed and the metrics calculated for the evaluated sample. `OPTIMAL` and `FEASIBLE` are successful solution statuses; `INFEASIBLE`, `UNKNOWN` and errors must be reported separately.
 
@@ -144,7 +144,7 @@ Bookings + advisor notes + disruption state
 - DWR-Bench is a proposed synthetic benchmark, not a real-world industry dataset.
 - The optional OpenAI integration provides triage recommendations; do not describe the application as a trained LLM or claim that it learns from historical workshop data.
 - Report generated days and completed evaluation days separately. One evaluation day can involve more than one CP-SAT call when verifier feedback triggers replanning.
-- Report total CP-SAT calls, total solver wall time, the per-call time limit and the distribution of final solver statuses.
+- Report total CP-SAT calls, total solver wall time, the per-call time limit, final evaluation-status distribution and per-attempt CP-SAT status distribution.
 - Report the solver time limit per call, random seed, regime distribution, realized utilization, escalation rate, tardiness and independent verification results.
 - Do not claim zero constraint violations unless that result is calculated from the independent verifier for the evaluated runs.
 - A 2,000-day synthetic dataset is not, by itself, proof of statistical validity. Include distribution checks, uncertainty intervals and sensitivity analysis in the paper.
