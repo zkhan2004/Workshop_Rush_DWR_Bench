@@ -38,6 +38,8 @@ def test_evaluation_forwards_time_limit_and_records_solver_status(monkeypatch, t
             "solver": {
                 "status": "OPTIMAL",
                 "wall_time_sec": 0.1,
+                "total_solver_wall_time_sec": 0.1,
+                "replan_attempts": 1,
                 "publishable": True,
             },
             "verification": {"valid": True, "violation_count": 0},
@@ -53,7 +55,8 @@ def test_evaluation_forwards_time_limit_and_records_solver_status(monkeypatch, t
     )
 
     assert calls["time_limit"] == 5.0
-    assert summary["completed_solver_runs"] == 1
+    assert summary["completed_evaluation_days"] == 1
+    assert summary["total_solver_calls"] == 1
     assert summary["solver_status_counts"] == {"OPTIMAL": 1}
     assert (tmp_path / "benchmark_results_sample.csv").exists()
 
