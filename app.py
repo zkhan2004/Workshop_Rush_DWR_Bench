@@ -93,7 +93,15 @@ st.markdown(
     div[data-testid="stMetric"] [data-testid="stMetricValue"] {{ color: {TEXT}; }}
     div[data-testid="stTabs"] button {{ color: {MUTED}; font-weight: 650; }}
     div[data-testid="stTabs"] button[aria-selected="true"] {{ color: {TEAL}; border-bottom-color: {TEAL}; }}
-    div[data-testid="stDataFrame"] {{ border: 1px solid {GRID}; border-radius: 12px; overflow: hidden; }}
+    div[data-testid="stDataFrame"] {{ border: 1px solid {GRID}; border-radius: 12px; overflow: hidden; background: {PANEL}; }}
+    [data-testid="stDataFrame"] iframe {{ color-scheme: dark; }}
+    [data-testid="stDataFrame"] * {{ color-scheme: dark; }}
+    [data-testid="stTable"] {{ color: {TEXT}; background: {PANEL}; }}
+    [data-testid="stDataFrame"] [role="grid"] {{ background: {PANEL}; color: {TEXT}; }}
+    [data-testid="stDataFrame"] [role="columnheader"] {{ background: #223750; color: {TEXT}; }}
+    [data-testid="stDataFrame"] [role="gridcell"] {{ background: {PANEL}; color: {TEXT}; }}
+    [data-testid="stDataFrame"] [role="row"]:hover [role="gridcell"] {{ background: #263D58; color: #FFFFFF; }}
+    [data-testid="stDataFrame"] canvas {{ color-scheme: dark; }}
     .stButton button[kind="primary"] {{ background: {TEAL}; color: #082126; border: 0; font-weight: 750; }}
     .stButton button {{ border-radius: 10px; }}
     hr {{ border-color: {GRID}; }}
