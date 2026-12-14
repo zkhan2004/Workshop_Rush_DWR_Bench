@@ -1,0 +1,14 @@
+{
+  "benchmark": "Dynamic Workshop Rescheduling Benchmark (DWR-Bench)",
+  "version": "1.0.0",
+  "seed": 20261214,
+  "days": 2000,
+  "regimes": {
+    "Normal": 667,
+    "Peak/Rush": 667,
+    "Cascading Outage": 666
+  },
+  "booking_records": 67168,
+  "duration_model": "log-normal; clipped to 25\u2013240 minutes",
+  "data_status": "fully synthetic; no real customer or workshop records"
+}
