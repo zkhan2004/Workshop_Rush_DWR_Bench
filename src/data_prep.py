@@ -92,6 +92,13 @@ def generate_workshop_day(seed=42, regime="Normal", day_id="DAY-0001", booking_c
                 break
         n = len(job_specs)
 
+    # Preserve the original seeded random stream used by the committed v1.0.0
+    # benchmark records. These draws are not used for metadata: the exact delay
+    # count is now calculated from the booking-level parts_delayed flags below.
+    if regime == "Cascading Outage":
+        for _ in range(n):
+            rng.random()
+
     rows = []
     for i in range(1,n+1):
         (title, skill, mean, sigma), dur = job_specs[i-1]
