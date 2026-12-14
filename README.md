@@ -153,6 +153,7 @@ Bookings + advisor notes + disruption state
 
 ```text
 Workshop_Rush_DWR_Bench/
+├── .github/workflows/tests.yml
 ├── .streamlit/config.toml
 ├── app.py
 ├── Workshop_Rush_Colab.ipynb
@@ -169,6 +170,11 @@ Workshop_Rush_DWR_Bench/
 │   ├── agents.py
 │   └── evaluation.py
 ├── tests/
+│   ├── test_benchmark.py
+│   ├── test_data_prep.py
+│   ├── test_evaluation.py
+│   ├── test_replanning.py
+│   └── test_verification.py
 ├── requirements.txt
 ├── requirements-llm.txt
 ├── requirements-dev.txt
