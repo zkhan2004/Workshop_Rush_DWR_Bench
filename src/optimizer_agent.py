@@ -24,7 +24,8 @@ def solve_schedule(
     technicians,
     unavailable_bays=None,
     absent_technicians=None,
-    time_limit=10
+    time_limit=10,
+    forbidden_assignments=None
 ):
     try:
         from ortools.sat.python import cp_model
@@ -35,6 +36,7 @@ def solve_schedule(
 
     unavailable_bays = set(unavailable_bays or [])
     absent_technicians = set(absent_technicians or [])
+    forbidden_assignments = set(forbidden_assignments or [])
 
     model = cp_model.CpModel()
     horizon = 600
@@ -98,6 +100,8 @@ def solve_schedule(
         for bay in compatible_bays:
 
             for tech in compatible_techs:
+                if (jid, bay['bay_id'], tech['tech_id']) in forbidden_assignments:
+                    continue
 
                 lo = max(
                     release,
