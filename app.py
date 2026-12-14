@@ -457,6 +457,7 @@ with insights_tab:
             "verification_valid": "Verification passed",
             "violation_count": "Violations",
             "forbidden_assignment_count": "Excluded assignments",
+            "solver_wall_time_sec": "Solver wall time (s)",
         })
         st.dataframe(history_df, use_container_width=True, hide_index=True)
 
@@ -501,7 +502,7 @@ with benchmark_tab:
         "python scripts/run_benchmark.py --days 2000 --evaluate-days 30 --seed 20261214 --time-limit 5",
         language="bash",
     )
-    st.caption("The generator creates the full dataset; evaluate-days controls how many days are actually solved. Report the completed evaluation count, time limit and solver statuses separately.")
+    st.caption("The generator creates the full dataset; evaluate-days controls how many workshop days are evaluated. A day may trigger multiple CP-SAT calls if verifier feedback requires replanning. Report completed evaluation days, total solver calls, per-call time limits and solver-attempt statuses separately.")
     st.subheader("Evaluation measures")
     st.markdown(
         "- Scheduled and escalated bookings\n"
