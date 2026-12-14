@@ -443,7 +443,7 @@ with insights_tab:
     with s1:
         metric_card("SOLVER STATUS", str(solver.get("status", "—")), "OR-Tools CP-SAT")
     with s2:
-        metric_card("SOLVE TIME", f"{float(solver.get('wall_time_sec') or 0):.3f}s", "Solver wall time")
+        metric_card("TOTAL SOLVE TIME", f"{float(solver.get('total_solver_wall_time_sec', solver.get('wall_time_sec')) or 0):.3f}s", "Across all CP-SAT attempts")
     with s3:
         metric_card("REPLAN ATTEMPTS", str(solver.get("replan_attempts", 0)), "Bounded feedback loop")
     with s4:
