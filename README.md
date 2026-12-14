@@ -1,19 +1,21 @@
 # Workshop Rush: Queue Rescue — Neuro-Symbolic DWR-Bench Edition
 
-[Open the Colab notebook](https://colab.research.google.com/github/YOUR-USERNAME/Workshop_Rush_DWR_Bench/blob/main/Workshop_Rush_Colab.ipynb) · Replace `YOUR-USERNAME` after creating the GitHub repository.
+[Open the Google Colab notebook](https://colab.research.google.com/github/zkhan2004/Workshop_Rush_DWR_Bench/blob/research-upgrade/Workshop_Rush_Colab.ipynb)
 
-A research-oriented upgrade of the original Workshop Rush hackathon application. The original dark Streamlit dashboard and its operational workflow are retained, while the scheduling core is upgraded to a verifiable two-agent architecture.
+A research-oriented upgrade of the original Workshop Rush hackathon application. The Streamlit dashboard supports disruption controls and live replanning, while a CP-SAT optimization agent, triage agent and independent verifier provide an auditable scheduling workflow.
+
+> **Data notice:** DWR-Bench contains fully synthetic workshop scenarios. It does not contain real customer, vehicle or workshop records.
 
 ## What is included
 
-- **Streamlit dashboard:** Workshop Rush branding, bay-outage and technician-absence controls, live replanning, Plotly timeline, KPI summary, moved/escalated bookings, manager review and Excel export.
-- **Agent 1 — Symbolic Constraint & Optimization Agent:** Google OR-Tools CP-SAT assigns each job to a compatible bay and qualified technician while enforcing equipment compatibility, technician skills, shift windows, release times, workshop closing time and bay/technician non-overlap.
-- **Agent 2 — Triage, Negotiation & Explanation Agent:** reads structured booking context and advisor notes, recommends urgency, compensation tier and rationale. It supports optional OpenAI structured-JSON triage when `OPENAI_API_KEY` is configured; an auditable deterministic fallback is included.
-- **Closed-loop verification:** a separate verifier independently checks the solver output. A plan with any detected hard-constraint violation is marked `REVIEW_REQUIRED` and cannot be approved or exported.
-- **DWR-Bench generator:** creates 2,000 synthetic workshop days across Normal, Peak/Rush and Cascading Outage regimes, with stochastic log-normal job durations.
-- **Reproducibility and deployment:** seeded data generation, benchmark script, tests, requirements, Dockerfile and Docker Compose.
+- **Streamlit dashboard:** bay-outage and technician-absence controls, live replanning, schedule timeline, KPI summary, booking-level detail, manager review and Excel export.
+- **Agent 1 — Constraint and Optimization Agent:** Google OR-Tools CP-SAT assigns jobs to compatible bays and qualified technicians while enforcing equipment compatibility, technician skills, shift windows, release times, workshop closing time and bay/technician non-overlap.
+- **Agent 2 — Triage and Explanation Agent:** recommends urgency, compensation tier and rationale from booking context and advisor notes. Optional OpenAI structured-JSON triage is available when `OPENAI_API_KEY` is configured; a deterministic rule-based fallback is provided.
+- **Independent verification:** a separate verifier checks schedule assignments against hard constraints. A schedule is publishable only when the solver returns `OPTIMAL` or `FEASIBLE` and the independent verifier passes.
+- **DWR-Bench generator:** creates a reproducible synthetic dataset across Normal, Peak/Rush and Cascading Outage regimes.
+- **Research and deployment assets:** Colab notebook, benchmark runner, automated tests, requirements files, Dockerfile and Docker Compose configuration.
 
-## Professor's requested scenario design
+## Scenario design
 
 | Regime | Target bay utilization | Scenario characteristics |
 |---|---:|---|
@@ -21,49 +23,76 @@ A research-oriented upgrade of the original Workshop Rush hackathon application.
 | Peak/Rush | 85–95% | High booking load |
 | Cascading Outage | 85–95% | One bay failure, one technician absence and parts delays in the same workshop day |
 
-Utilization is defined as total booked job-duration minutes divided by available bay-minutes for the day. Each generated day records both target and realized utilization. Job durations are sampled from a log-normal distribution and clipped to a practical 25–240 minute range; they are not rounded to fixed 15-minute multiples.
+Utilization is calculated as total booked job-duration minutes divided by available bay-minutes for the day. Each generated day records target and realized utilization. Job durations are sampled from log-normal distributions and clipped to 25–240 minutes; durations are not snapped to fixed 15-minute intervals.
 
-The generator produces balanced regime counts (as equal as possible) and records its seed and assumptions in `data/dwr_bench_manifest.json`. The dataset is fully synthetic and contains no real customer or workshop records.
+The generator balances regime counts as evenly as possible and records its seed, counts and duration assumptions in `data/dwr_bench_manifest.json`. For cascading-outage days, the manifest row's `parts_delay_count` equals the number of booking records flagged with `parts_delayed=True`.
 
-## Quick start — local machine
+## Run locally
+
+Python 3.10 or newer is recommended.
 
 ```bash
 python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
+# Windows:
+.venv\\Scripts\\activate
+# macOS/Linux:
+source .venv/bin/activate
+
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
 Open `http://localhost:8501`.
 
-## Google Colab
+## Deploy the dashboard with Streamlit Community Cloud
 
-1. Push this complete folder to a public or private GitHub repository.
-2. Open `Workshop_Rush_Colab.ipynb` in Google Colab.
-3. Set `GITHUB_REPO` in the first configuration cell to your repository URL, then run the notebook from top to bottom.
-4. The notebook installs dependencies, regenerates DWR-Bench, runs the tests, starts Streamlit and optionally creates a temporary Cloudflare tunnel for a live demonstration. To enable the optional LLM triage, add `OPENAI_API_KEY` in Colab Secrets and allow notebook access; without it, the transparent rule-based triage fallback is used.
+The recommended public demo deployment runs directly from GitHub rather than through a temporary Colab tunnel.
 
-The tunnel URL is temporary and anyone with the link may access the demo while it is running. Use synthetic data only and stop the tunnel after presenting.
+1. Open [Streamlit Community Cloud](https://share.streamlit.io/) and sign in with GitHub.
+2. Choose **Create app**.
+3. Select repository `zkhan2004/Workshop_Rush_DWR_Bench`.
+4. Select branch `research-upgrade`.
+5. Set the main file path to `app.py`.
+6. Deploy.
 
-## Generate the full 2,000-day benchmark
+Keep the repository's `requirements.txt` at the root. Add `OPENAI_API_KEY` only through Streamlit app secrets if you want optional LLM triage; the application can run with the deterministic fallback without that key. Do not commit API keys or other secrets to GitHub.
+
+## Run in Google Colab
+
+1. Open the [Colab notebook](https://colab.research.google.com/github/zkhan2004/Workshop_Rush_DWR_Bench/blob/research-upgrade/Workshop_Rush_Colab.ipynb).
+2. Run the cells from top to bottom to clone the `research-upgrade` branch, install dependencies, generate DWR-Bench, run the solver sample and execute tests.
+3. Use the Streamlit Community Cloud deployment instructions above to access the interactive web dashboard.
+
+The notebook intentionally does not create a temporary public tunnel. Colab tunnel services can be rate-limited and can interfere with Streamlit's JavaScript component loading. The notebook is for reproducible data generation and experiments; Streamlit Community Cloud hosts the web application.
+
+## Generate the full synthetic benchmark
 
 ```bash
 python -m src.data_prep
 ```
 
-This writes:
+This generates 2,000 synthetic workshop days by default and writes:
+
 - `data/dwr_bench_days.csv` — one row per simulated workshop day.
-- `data/dwr_bench_bookings.csv` — booking-level records for all simulated days.
-- `data/dwr_bench_manifest.json` — generation settings, seed, counts and duration model.
+- `data/dwr_bench_bookings.csv` — booking-level records.
+- `data/dwr_bench_manifest.json` — generation seed, regime counts, booking count and data status.
+
+To generate a different number of days or use another seed, call `generate_benchmark(output_dir, n_days, seed)` from `src.data_prep`.
 
 ## Run a solver evaluation sample
 
 ```bash
-python scripts/run_benchmark.py --days 2000 --evaluate-days 30 --seed 20261214
+python scripts/run_benchmark.py --days 2000 --evaluate-days 30 --seed 20261214 --time-limit 5
 ```
 
-The full benchmark is generated, while the solver is run on a configurable sample to keep local compute practical. Increase `--evaluate-days` for a larger evaluation. The sample metrics are written to `data/benchmark_results_sample.csv`.
+The script generates the requested dataset, then evaluates up to 30 generated days. The five-second limit is applied separately to each CP-SAT solver call. The implementation forwards `--time-limit` through the orchestration layer to `CpSolver.parameters.max_time_in_seconds`.
+
+The script writes:
+
+- `data/benchmark_results_sample.csv` — per-day metrics, solver status, solver wall time, verification result and any error.
+- `data/benchmark_summary_sample.json` — generated-day count, requested and attempted evaluation counts, completed solver runs, error count, per-call time limit and solver-status distribution.
+
+Do not state that 2,000 days were solver-evaluated when only 30 were selected. Report separately: generated dataset size, number of solver calls that returned a status, solver status counts, time limit per call, seed and the metrics calculated for the evaluated sample. `OPTIMAL` and `FEASIBLE` are successful solution statuses; `INFEASIBLE`, `UNKNOWN` and errors must be reported separately.
 
 ## Optional LLM triage
 
@@ -73,7 +102,14 @@ Install the optional client:
 pip install -r requirements-llm.txt
 ```
 
-Set `OPENAI_API_KEY` in the environment before launching the app. The dashboard's LLM toggle is off by default. If no key is available or the API call fails, the triage agent falls back to transparent keyword-based rules. The LLM is never allowed to assign bays, technicians or timestamps.
+Set `OPENAI_API_KEY` in the environment before launching the app, or configure it in Streamlit Community Cloud secrets. The LLM triage toggle is off by default. If no key is available or the API call fails, the triage agent uses its deterministic fallback. The LLM does not assign bays, technicians or timestamps; CP-SAT remains responsible for scheduling.
+
+## Automated tests
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
 
 ## Docker
 
@@ -86,15 +122,13 @@ Then open `http://localhost:8501`.
 ## Architecture
 
 ```text
-Service bookings + advisor notes + disruption state
+Bookings + advisor notes + disruption state
                     |
                     v
-       Agent 2: Triage / negotiation
-       structured priority + rationale
+       Agent 2: Triage and explanation
                     |
                     v
-       Agent 1: OR-Tools CP-SAT solver
-       bay + technician + start/end times
+       Agent 1: OR-Tools CP-SAT scheduler
                     |
                     v
        Independent hard-constraint verifier
@@ -102,23 +136,31 @@ Service bookings + advisor notes + disruption state
           PASS                 FAIL
            |                    |
      Manager review       REVIEW_REQUIRED
-     + Excel export       no approval/export
+     + export             no approval/export
 ```
 
 ## Research and reporting cautions
 
-- DWR-Bench is a proposed synthetic benchmark dataset, not a real-world industry dataset.
-- The current OpenAI integration is an optional structured triage call; do not claim the application is a trained LLM or that it learns from historical workshop data.
-- Report the exact number of days actually solved, solver status, time limit, seed, regime distribution, realized utilization distribution, escalation rate, tardiness and verification rate.
-- Do not report a zero-violation result unless it is calculated from the independent verifier for the evaluated runs.
-- A generated 2,000-day dataset is not, by itself, proof of statistical validity. Include distribution summaries, confidence intervals and sensitivity analysis in the paper.
+- DWR-Bench is a proposed synthetic benchmark, not a real-world industry dataset.
+- The optional OpenAI integration provides triage recommendations; do not describe the application as a trained LLM or claim that it learns from historical workshop data.
+- Report generated days and solver-evaluated days separately.
+- Report the actual number of completed solver calls and the distribution of solver statuses.
+- Report the solver time limit per call, random seed, regime distribution, realized utilization, escalation rate, tardiness and independent verification results.
+- Do not claim zero constraint violations unless that result is calculated from the independent verifier for the evaluated runs.
+- A 2,000-day synthetic dataset is not, by itself, proof of statistical validity. Include distribution checks, uncertainty intervals and sensitivity analysis in the paper.
 
 ## Repository layout
 
 ```text
 Workshop_Rush_DWR_Bench/
+├── .streamlit/config.toml
 ├── app.py
 ├── Workshop_Rush_Colab.ipynb
+├── data/
+│   ├── dwr_bench_days.csv
+│   ├── dwr_bench_bookings.csv
+│   └── dwr_bench_manifest.json
+├── scripts/run_benchmark.py
 ├── src/
 │   ├── data_prep.py
 │   ├── triage_agent.py
@@ -126,18 +168,17 @@ Workshop_Rush_DWR_Bench/
 │   ├── verification.py
 │   ├── agents.py
 │   └── evaluation.py
-├── scripts/run_benchmark.py
 ├── tests/
-├── data/
 ├── requirements.txt
 ├── requirements-llm.txt
+├── requirements-dev.txt
 ├── Dockerfile
 └── docker-compose.yml
 ```
 
 ## Citation
 
-If you use the benchmark in a paper, cite the repository version and include the release commit/tag, generation seed and dataset manifest. Suggested dataset name: **Dynamic Workshop Rescheduling Benchmark (DWR-Bench), v1.0.0**.
+If you use DWR-Bench in a paper, cite the repository version and record the release tag, generation seed and dataset manifest. Suggested dataset name: **Dynamic Workshop Rescheduling Benchmark (DWR-Bench), v1.0.0**. The repository includes `CITATION.cff`.
 
 ## License
 
