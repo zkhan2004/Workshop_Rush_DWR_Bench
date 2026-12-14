@@ -297,8 +297,9 @@ scheduled_count = len(scheduled)
 escalated_count = len(escalated)
 completion_rate = (scheduled_count + escalated_count) / booking_count if booking_count else 1.0
 mean_tardiness = metrics.get("mean_tardiness_min")
-mean_tardiness = float(mean_tardiness or 0)
-on_time_rate = float(metrics.get("on_time_rate") or 0)
+on_time_rate = metrics.get("on_time_rate")
+mean_tardiness_text = f"{float(mean_tardiness):.1f} min" if mean_tardiness is not None else "—"
+on_time_rate_text = f"{float(on_time_rate):.0%}" if on_time_rate is not None else "—"
 
 st.markdown(
     f'<span class="status-pill">{status_text}</span> '
@@ -317,7 +318,7 @@ with k2:
 with k3:
     metric_card("ESCALATED", f"{escalated_count}", "Manager follow-up required")
 with k4:
-    metric_card("MEAN TARDINESS", f"{mean_tardiness:.1f} min", f"On-time rate: {on_time_rate:.0%}")
+    metric_card("MEAN TARDINESS", mean_tardiness_text, f"On-time rate: {on_time_rate_text}")
 with k5:
     metric_card("CONSTRAINT VIOLATIONS", f"{verification.get('violation_count', 0)}", "Independent verification")
 
