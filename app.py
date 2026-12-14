@@ -1,134 +1,543 @@
 from __future__ import annotations
-import io, os, sys
+
+import io
+import sys
 from pathlib import Path
+
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
-ROOT=Path(__file__).resolve().parent
-sys.path.insert(0,str(ROOT))
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
 from src.data_prep import generate_workshop_day
 from src.agents import run_neuro_symbolic_pipeline
 from src.evaluation import evaluate_plan
 
-st.set_page_config(page_title="Workshop Rush | Queue Rescue",page_icon="⚙️",layout="wide",initial_sidebar_state="expanded")
-st.markdown("""<style>
-:root{color-scheme:dark;--primary-color:#38BDF8;--bg-color:#0F172A;--card-bg:#1E293B;--text-main:#F8FAFC;--text-muted:#94A3B8}
-#MainMenu,footer{visibility:hidden}.block-container{padding-top:2rem;padding-bottom:3rem;max-width:1550px}
-.hero{padding:2rem 2.4rem;border:1px solid rgba(56,189,248,.25);border-radius:14px;background:linear-gradient(145deg,#1E293B,#0F172A);margin-bottom:1.4rem}
-.hero h1{margin:0 0 .4rem;color:#F8FAFC;font-size:2.35rem}.hero p{margin:0;color:#94A3B8;font-size:1rem}
-div[data-testid="stMetric"]{background:#1E293B;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:1rem}
-div[data-testid="stMetric"] label{color:#94A3B8}.section-note{color:#94A3B8;font-size:.92rem}
-</style>""",unsafe_allow_html=True)
 
+# ---------------------------------------------------------------------
+# Page setup and visual system
+# ---------------------------------------------------------------------
+st.set_page_config(
+    page_title="Workshop Rush | Operations Centre",
+    page_icon="⚙️",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+NAVY = "#101B2D"
+PANEL = "#17263B"
+PANEL_ALT = "#1D3048"
+TEAL = "#35C6B0"
+BLUE = "#6CA6FF"
+AMBER = "#F2B45B"
+RED = "#F07878"
+TEXT = "#F3F6FA"
+MUTED = "#A9B8CA"
+GRID = "rgba(169,184,202,0.16)"
+PRIORITY_COLORS = {
+    "CRITICAL": RED,
+    "HIGH": AMBER,
+    "NORMAL": BLUE,
+    "LOW": "#91A3B8",
+}
+
+st.markdown(
+    f"""
+    <style>
+    :root {{
+      color-scheme: dark;
+      --primary-color: {TEAL};
+      --background-color: {NAVY};
+      --secondary-background-color: {PANEL};
+      --text-color: {TEXT};
+    }}
+    [data-testid="stAppViewContainer"] {{ background: {NAVY}; }}
+    [data-testid="stHeader"] {{ background: rgba(16,27,45,.94); }}
+    [data-testid="stSidebar"] {{ background: #0C1728; border-right: 1px solid {GRID}; }}
+    [data-testid="stSidebar"] * {{ color: {TEXT}; }}
+    #MainMenu, footer {{ visibility: hidden; }}
+    .block-container {{ max-width: 1600px; padding-top: 1.6rem; padding-bottom: 3rem; }}
+    h1,h2,h3 {{ color: {TEXT} !important; letter-spacing: -.025em; }}
+    p, label, .stMarkdown {{ color: {TEXT}; }}
+    .eyebrow {{ color: {TEAL}; font-size: .74rem; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }}
+    .hero {{
+      padding: 1.65rem 1.9rem; border: 1px solid rgba(53,198,176,.25);
+      border-radius: 18px; background: linear-gradient(115deg,#1C3550 0%,#17263B 58%,#142238 100%);
+      margin-bottom: 1.25rem;
+    }}
+    .hero-title {{ color: {TEXT}; font-size: 2.15rem; font-weight: 780; margin: .25rem 0 .35rem; }}
+    .hero-sub {{ color: {MUTED}; font-size: .96rem; margin: 0; }}
+    .status-pill {{
+      display: inline-block; border-radius: 999px; padding: .35rem .72rem;
+      font-size: .78rem; font-weight: 700; background: rgba(53,198,176,.14);
+      border: 1px solid rgba(53,198,176,.4); color: #8CE6D8;
+    }}
+    .metric-card {{
+      background: linear-gradient(145deg,{PANEL_ALT},{PANEL});
+      border: 1px solid {GRID}; border-radius: 15px; padding: 1rem 1.1rem;
+      min-height: 112px;
+    }}
+    .metric-label {{ color: {MUTED}; font-size: .78rem; font-weight: 650; }}
+    .metric-value {{ color: {TEXT}; font-size: 1.85rem; line-height: 1.35; font-weight: 760; }}
+    .metric-foot {{ color: {MUTED}; font-size: .72rem; }}
+    .section-kicker {{ color: {TEAL}; font-size: .72rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }}
+    .panel-note {{ color: {MUTED}; font-size: .86rem; }}
+    div[data-testid="stMetric"] {{
+      background: linear-gradient(145deg,{PANEL_ALT},{PANEL});
+      border: 1px solid {GRID}; border-radius: 15px; padding: .8rem 1rem;
+    }}
+    div[data-testid="stMetric"] label {{ color: {MUTED}; }}
+    div[data-testid="stMetric"] [data-testid="stMetricValue"] {{ color: {TEXT}; }}
+    div[data-testid="stTabs"] button {{ color: {MUTED}; font-weight: 650; }}
+    div[data-testid="stTabs"] button[aria-selected="true"] {{ color: {TEAL}; border-bottom-color: {TEAL}; }}
+    div[data-testid="stDataFrame"] {{ border: 1px solid {GRID}; border-radius: 12px; overflow: hidden; }}
+    .stButton button[kind="primary"] {{ background: {TEAL}; color: #082126; border: 0; font-weight: 750; }}
+    .stButton button {{ border-radius: 10px; }}
+    hr {{ border-color: {GRID}; }}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# ---------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------
 @st.cache_data(show_spinner=False)
-def create_day(seed):
-    return generate_workshop_day(seed=seed,regime="Peak/Rush",day_id=f"LIVE-{seed}",booking_count=26)
+def create_day(seed: int):
+    return generate_workshop_day(
+        seed=seed,
+        regime="Peak/Rush",
+        day_id=f"LIVE-{seed}",
+        booking_count=26,
+    )
 
-if "seed" not in st.session_state: st.session_state.seed=42
-if "approved" not in st.session_state: st.session_state.approved=False
-if "result" not in st.session_state: st.session_state.result=None
-if "baseline" not in st.session_state: st.session_state.baseline=None
-if "scenario" not in st.session_state: st.session_state.scenario=create_day(st.session_state.seed)
-bookings,bays,techs,meta=st.session_state.scenario
-st.markdown('<div class="hero"><h1>Workshop Rush: Queue Rescue</h1><p>Neuro-symbolic disruption recovery for service-centre operations · DWR-Bench research edition</p></div>',unsafe_allow_html=True)
+
+def minute_label(value):
+    if pd.isna(value):
+        return "—"
+    total = 8 * 60 + int(value)
+    return f"{(total // 60) % 24:02d}:{total % 60:02d}"
+
+
+def style_figure(fig, height=330):
+    fig.update_layout(
+        template="plotly_dark",
+        height=height,
+        margin=dict(l=12, r=12, t=35, b=12),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(color=TEXT, family="Arial"),
+        legend=dict(font=dict(color=MUTED)),
+    )
+    fig.update_xaxes(gridcolor=GRID, zerolinecolor=GRID, tickfont=dict(color=MUTED))
+    fig.update_yaxes(gridcolor=GRID, zerolinecolor=GRID, tickfont=dict(color=MUTED))
+    return fig
+
+
+def metric_card(label, value, foot=""):
+    st.markdown(
+        f'<div class="metric-card"><div class="metric-label">{label}</div>'
+        f'<div class="metric-value">{value}</div><div class="metric-foot">{foot}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def readable_plan(plan):
+    if plan.empty:
+        return plan
+    view = plan.copy()
+    view["Start"] = view["start_min"].apply(minute_label)
+    view["Finish"] = view["end_min"].apply(minute_label)
+    columns = [
+        c for c in [
+            "job_id", "job_title", "priority", "status", "bay_id",
+            "technician_id", "Start", "Finish", "duration_min", "reason",
+        ] if c in view.columns
+    ]
+    return view[columns].rename(
+        columns={
+            "job_id": "Booking ID",
+            "job_title": "Service",
+            "priority": "Priority",
+            "status": "Decision",
+            "bay_id": "Service bay",
+            "technician_id": "Technician",
+            "duration_min": "Duration (min)",
+            "reason": "Scheduling note",
+        }
+    )
+
+
+# ---------------------------------------------------------------------
+# Scenario state
+# ---------------------------------------------------------------------
+if "seed" not in st.session_state:
+    st.session_state.seed = 42
+if "approved" not in st.session_state:
+    st.session_state.approved = False
+if "result" not in st.session_state:
+    st.session_state.result = None
+if "baseline" not in st.session_state:
+    st.session_state.baseline = None
+if "scenario" not in st.session_state:
+    st.session_state.scenario = create_day(st.session_state.seed)
+
+bookings, bays, techs, scenario_meta = st.session_state.scenario
+
+
+# ---------------------------------------------------------------------
+# Header and controls
+# ---------------------------------------------------------------------
+st.markdown(
+    """
+    <div class="hero">
+      <div class="eyebrow">Operations intelligence · DWR-Bench research edition</div>
+      <div class="hero-title">Workshop Rush</div>
+      <p class="hero-sub">Queue Rescue · Disruption recovery and verified workshop scheduling</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 with st.sidebar:
-    st.header("Live Disruption Controls")
-    st.caption("Simulate operational failures and re-run the verified scheduling pipeline.")
-    offline=st.multiselect("Service bays out of action",bays.bay_id.tolist(),default=["BAY-03"])
-    absent=st.multiselect("Technicians absent",techs.tech_id.tolist(),default=[])
+    st.markdown('<div class="eyebrow">Control room</div>', unsafe_allow_html=True)
+    st.header("Live disruption controls")
+    st.caption("Change operational conditions, then recalculate the schedule.")
+    offline = st.multiselect(
+        "Service bays unavailable",
+        bays.bay_id.tolist(),
+        default=["BAY-03"] if "BAY-03" in bays.bay_id.tolist() else [],
+    )
+    absent = st.multiselect("Technicians absent", techs.tech_id.tolist(), default=[])
     st.divider()
-    seed=st.number_input("Scenario seed",min_value=1,max_value=999999,value=int(st.session_state.seed),step=1)
-    use_llm=st.toggle("Use LLM triage (requires OPENAI_API_KEY)",value=False,help="The LLM only returns structured triage and explanations. CP-SAT controls all assignments and times.")
-    run=st.button("Recalculate verified schedule",type="primary",use_container_width=True)
-    if st.button("Generate new workshop day",use_container_width=True):
-        st.session_state.seed=int(seed)+1; st.session_state.scenario=create_day(st.session_state.seed)
-        st.session_state.result=None; st.session_state.baseline=None; st.session_state.approved=False; st.rerun()
+    seed = st.number_input(
+        "Scenario seed", min_value=1, max_value=999999,
+        value=int(st.session_state.seed), step=1,
+    )
+    use_llm = st.toggle(
+        "Enable LLM triage",
+        value=False,
+        help="Requires OPENAI_API_KEY. The language model provides triage only; CP-SAT controls assignments.",
+    )
+    recalculate = st.button("Recalculate schedule", type="primary", use_container_width=True)
+    if st.button("Generate a new workshop day", use_container_width=True):
+        st.session_state.seed = int(seed) + 1
+        st.session_state.scenario = create_day(st.session_state.seed)
+        st.session_state.result = None
+        st.session_state.baseline = None
+        st.session_state.approved = False
+        st.session_state.pop("last_config", None)
+        st.rerun()
+    st.divider()
+    st.caption(f"Scenario: {scenario_meta['day_id']}")
+    st.caption(f"Regime: {scenario_meta['regime']}")
+    st.caption(f"Target utilization: {scenario_meta['target_utilization']:.0%}")
+    st.caption("Synthetic demonstration data only.")
 
-current_config=(tuple(sorted(offline)),tuple(sorted(absent)),bool(use_llm))
-config_changed=st.session_state.get("last_config") != current_config
-if run or st.session_state.result is None or config_changed:
-    with st.spinner("Agent 2 is triaging jobs; Agent 1 is optimizing; independent verifier is checking the plan..."):
+current_config = (tuple(sorted(offline)), tuple(sorted(absent)), bool(use_llm))
+config_changed = st.session_state.get("last_config") != current_config
+
+if recalculate or st.session_state.result is None or config_changed:
+    with st.spinner("Running triage, CP-SAT optimization and independent verification..."):
         try:
             if st.session_state.baseline is None:
-                st.session_state.baseline=run_neuro_symbolic_pipeline(bookings,bays,techs,[],[],use_llm=False,time_limit=15)
-            st.session_state.result=run_neuro_symbolic_pipeline(bookings,bays,techs,offline,absent,use_llm=use_llm,time_limit=15)
-            st.session_state.approved=False
-            st.session_state.last_config=current_config
-        except Exception as e:
-            st.error(f"Scheduling could not run: {e}")
-            st.info("Install project dependencies with: pip install -r requirements.txt")
+                st.session_state.baseline = run_neuro_symbolic_pipeline(
+                    bookings, bays, techs, [], [], use_llm=False, time_limit=15
+                )
+            st.session_state.result = run_neuro_symbolic_pipeline(
+                bookings, bays, techs, offline, absent,
+                use_llm=use_llm, time_limit=15,
+            )
+            st.session_state.approved = False
+            st.session_state.last_config = current_config
+        except Exception as exc:
+            st.error(f"Scheduling could not run: {exc}")
+            st.info("Check the project dependencies with: pip install -r requirements.txt")
             st.stop()
-result=st.session_state.result
-if result is None: st.stop()
-plan=result["plan"]; verification=result["verification"]; triage=result["triage"]
-metrics=evaluate_plan(plan,result["enriched_bookings"])
-baseline=st.session_state.baseline
-base_metrics=evaluate_plan(baseline["plan"],baseline["enriched_bookings"]) if baseline else {}
-if baseline and not baseline["plan"].empty and not plan.empty:
-    compare=baseline["plan"].merge(plan,on="job_id",suffixes=("_base","_new"))
-    moved=compare[(compare.status_base!="SCHEDULED") | (compare.status_new!="SCHEDULED") | (compare.bay_id_base!=compare.bay_id_new) | (compare.technician_id_base!=compare.technician_id_new) | (compare.start_min_base!=compare.start_min_new)]
-else: moved=pd.DataFrame()
 
-c1,c2,c3,c4,c5=st.columns(5)
-c1.metric("Bookings",len(bookings)); c2.metric("Scheduled",metrics["scheduled"],delta=(metrics["scheduled"]-base_metrics.get("scheduled",0)) if base_metrics else None); c3.metric("Escalated",metrics["escalated"],delta=(metrics["escalated"]-base_metrics.get("escalated",0)) if base_metrics else None)
-c4.metric("Mean tardiness",f"{metrics['mean_tardiness_min'] or 0:.1f} min",delta=(round((metrics['mean_tardiness_min'] or 0)-(base_metrics.get('mean_tardiness_min') or 0),1) if base_metrics else None)); c5.metric("Constraint violations",verification["violation_count"])
-if verification["valid"] and result["solver"].get("publishable"):
-    st.success(f"Independent verification passed — {verification['scheduled_count']} scheduled, {verification['escalated_count']} escalated. Solver: {result['solver']['status']}.")
-else: st.error("Verification failed. This schedule is not eligible for manager approval or export.")
+result = st.session_state.result
+if result is None:
+    st.stop()
 
-schedule_tab,triage_tab,benchmark_tab,manager_tab=st.tabs(["Live Schedule","AI Triage & Agent Trace","Benchmark & Method","Manager Review & Export"])
+plan = result["plan"].copy()
+verification = result["verification"]
+triage = result["triage"].copy()
+solver = result["solver"]
+enriched = result["enriched_bookings"].copy()
+metrics = evaluate_plan(plan, enriched)
+baseline = st.session_state.baseline
+base_metrics = evaluate_plan(baseline["plan"], baseline["enriched_bookings"]) if baseline else {}
+
+publishable = bool(verification.get("valid") and solver.get("publishable"))
+status_color = "green" if publishable else "red"
+status_text = "VERIFIED SCHEDULE" if publishable else "REVIEW REQUIRED"
+
+if not plan.empty:
+    plan = plan.merge(
+        enriched[["job_id", "job_title", "due_min", "release_min"]],
+        on="job_id", how="left",
+    )
+
+scheduled = plan[plan.status == "SCHEDULED"].copy() if not plan.empty else pd.DataFrame()
+escalated = plan[plan.status == "ESCALATED"].copy() if not plan.empty else pd.DataFrame()
+booking_count = len(bookings)
+scheduled_count = len(scheduled)
+escalated_count = len(escalated)
+completion_rate = (scheduled_count + escalated_count) / booking_count if booking_count else 1.0
+mean_tardiness = metrics.get("mean_tardiness_min")
+mean_tardiness = float(mean_tardiness or 0)
+on_time_rate = float(metrics.get("on_time_rate") or 0)
+
+st.markdown(
+    f'<span class="status-pill">{status_text}</span> '
+    f'<span class="panel-note">Solver: {solver.get("status", "UNKNOWN")} · '
+    f'Independent audit: {"passed" if verification.get("valid") else "failed"}</span>',
+    unsafe_allow_html=True,
+)
+st.write("")
+
+# KPI strip
+k1, k2, k3, k4, k5 = st.columns(5)
+with k1:
+    metric_card("TOTAL BOOKINGS", f"{booking_count}", "Decisions required")
+with k2:
+    metric_card("SCHEDULED", f"{scheduled_count}", f"{scheduled_count / booking_count:.0%} of bookings" if booking_count else "—")
+with k3:
+    metric_card("ESCALATED", f"{escalated_count}", "Manager follow-up required")
+with k4:
+    metric_card("MEAN TARDINESS", f"{mean_tardiness:.1f} min", f"On-time rate: {on_time_rate:.0%}")
+with k5:
+    metric_card("CONSTRAINT VIOLATIONS", f"{verification.get('violation_count', 0)}", "Independent verification")
+
+
+# ---------------------------------------------------------------------
+# Main dashboard tabs
+# ---------------------------------------------------------------------
+schedule_tab, insights_tab, benchmark_tab, manager_tab = st.tabs(
+    ["Live operations", "Agent intelligence", "Research & benchmark", "Manager review"]
+)
+
 with schedule_tab:
-    st.markdown("<p class='section-note'>Timeline is calculated from the current disruption controls. Time zero represents 08:00.</p>",unsafe_allow_html=True)
-    view=plan[plan.status=="SCHEDULED"].copy() if not plan.empty else pd.DataFrame()
-    if len(view):
-        view["Start"]=pd.to_datetime("2026-01-01")+pd.to_timedelta(view.start_min,unit="m")
-        view["Finish"]=pd.to_datetime("2026-01-01")+pd.to_timedelta(view.end_min,unit="m")
-        fig=px.timeline(view,x_start="Start",x_end="Finish",y="bay_id",color="priority",hover_data=["job_id","technician_id","duration_min"],color_discrete_map={"CRITICAL":"#EF4444","HIGH":"#F97316","NORMAL":"#38BDF8","LOW":"#94A3B8"})
-        fig.update_yaxes(autorange="reversed",title="Service bay"); fig.update_xaxes(tickformat="%H:%M",title="Workshop time")
-        fig.update_layout(template="plotly_dark",height=470,margin=dict(l=10,r=10,t=25,b=10),paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(15,23,42,.7)")
-        st.plotly_chart(fig,use_container_width=True)
-    else: st.info("No jobs could be scheduled under the current constraints.")
-    st.subheader("Revised booking plan")
-    st.dataframe(plan,use_container_width=True,hide_index=True)
-    st.subheader("Moved bookings")
-    if len(moved): st.dataframe(moved[["job_id","bay_id_base","bay_id_new","technician_id_base","technician_id_new","start_min_base","start_min_new","status_base","status_new"]],use_container_width=True,hide_index=True)
-    else: st.caption("No booking changes relative to the no-disruption baseline.")
-    st.subheader("KPI comparison: baseline vs current disruption")
-    comparison=pd.DataFrame([{"Metric":"Scheduled bookings","Baseline":base_metrics.get("scheduled"),"Current":metrics.get("scheduled")},{"Metric":"Escalated bookings","Baseline":base_metrics.get("escalated"),"Current":metrics.get("escalated")},{"Metric":"Mean tardiness (min)","Baseline":base_metrics.get("mean_tardiness_min"),"Current":metrics.get("mean_tardiness_min")}])
-    st.dataframe(comparison,use_container_width=True,hide_index=True)
-    st.subheader("Disruption impact")
-    st.write(f"Unavailable bays: {', '.join(offline) if offline else 'None'} · Absent technicians: {', '.join(absent) if absent else 'None'}")
-with triage_tab:
-    st.write("Agent 2 interprets service-advisor notes and customer context. It cannot assign resources or change the timetable.")
-    st.dataframe(triage,use_container_width=True,hide_index=True)
-    st.subheader("Agent 1 solver metadata"); st.json(result["solver"])
-    st.subheader("Independent verification"); st.json(verification)
-with benchmark_tab:
-    st.subheader("DWR-Bench design")
-    st.write("The included generator creates 2,000 reproducible synthetic workshop days across Normal, Peak/Rush and Cascading Outage regimes. Durations are sampled from a log-normal distribution rather than fixed 15-minute multiples.")
-    st.write("Normal target bay utilization: 65–75%. Peak/Rush and Cascading Outage target: 85–95%. Cascading Outage combines a bay outage, technician absence and parts delays.")
-    st.caption("Utilization is workload minutes divided by available bay-minutes. Realized utilization is recorded per day and should be checked against target bands when reporting results.")
-    st.code("python -m src.data_prep\npython scripts/run_benchmark.py --days 60 --seed 20261214",language="bash")
-    st.write("Solver: Google OR-Tools CP-SAT. Verification: independent hard-constraint audit. LLM triage is optional and API-key gated.")
-with manager_tab:
-    st.subheader("Manager approval")
-    st.write("Review escalations, customer recovery recommendations and the verified schedule before approval.")
-    if len(triage):
-        escalated_ids=set(plan.loc[plan.status=="ESCALATED","job_id"].tolist()) if not plan.empty else set()
-        st.dataframe(triage[triage.job_id.isin(escalated_ids)] if escalated_ids else triage.head(0),use_container_width=True,hide_index=True)
-    if not verification["valid"]: st.warning("Approval disabled because verification did not pass.")
-    else:
-        st.session_state.approved=st.checkbox("I have reviewed the proposed schedule and approve this version.",value=st.session_state.approved)
-        if st.session_state.approved:
-            output=io.BytesIO()
-            with pd.ExcelWriter(output,engine="openpyxl") as writer:
-                plan.to_excel(writer,index=False,sheet_name="Verified Schedule")
-                if baseline and not baseline["plan"].empty: baseline["plan"].to_excel(writer,index=False,sheet_name="Baseline Schedule")
-                triage.to_excel(writer,index=False,sheet_name="Agent Triage")
-                pd.DataFrame(verification["violations"]).to_excel(writer,index=False,sheet_name="Verification")
-                result["enriched_bookings"].to_excel(writer,index=False,sheet_name="Bookings")
-            st.download_button("Export approved schedule to Excel",data=output.getvalue(),file_name="workshop_rush_approved_schedule.xlsx",mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",type="primary")
-            st.caption("Approval is a local demo state; no external customer notifications are sent.")
+    left, right = st.columns([1.65, 1])
+    with left:
+        st.markdown('<div class="section-kicker">Resource allocation</div>', unsafe_allow_html=True)
+        st.subheader("Workshop schedule")
+        st.markdown('<p class="panel-note">Each bar represents a scheduled service. Hover to inspect the booking and assigned technician. The workday starts at 08:00.</p>', unsafe_allow_html=True)
+        if not scheduled.empty:
+            timeline = scheduled.copy()
+            timeline["Start"] = pd.Timestamp("2026-01-01") + pd.to_timedelta(timeline.start_min, unit="m")
+            timeline["Finish"] = pd.Timestamp("2026-01-01") + pd.to_timedelta(timeline.end_min, unit="m")
+            fig = px.timeline(
+                timeline, x_start="Start", x_end="Finish", y="bay_id",
+                color="priority", hover_name="job_id",
+                hover_data={"job_title": True, "technician_id": True, "duration_min": True, "Start": False, "Finish": False},
+                color_discrete_map=PRIORITY_COLORS,
+                category_orders={"priority": ["CRITICAL", "HIGH", "NORMAL", "LOW"]},
+            )
+            fig.update_yaxes(autorange="reversed", title="Service bay")
+            fig.update_xaxes(tickformat="%H:%M", title="Workshop time")
+            fig = style_figure(fig, 440)
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("No bookings can be scheduled under the selected disruption conditions.")
+    with right:
+        st.markdown('<div class="section-kicker">Booking outcomes</div>', unsafe_allow_html=True)
+        st.subheader("Decision breakdown")
+        outcome = pd.DataFrame({
+            "Decision": ["Scheduled", "Escalated"],
+            "Bookings": [scheduled_count, escalated_count],
+        })
+        fig = px.pie(
+            outcome, names="Decision", values="Bookings", hole=.72,
+            color="Decision",
+            color_discrete_map={"Scheduled": TEAL, "Escalated": AMBER},
+        )
+        fig.update_traces(textposition="outside", textinfo="label+value", marker=dict(line=dict(color=NAVY, width=3)))
+        fig = style_figure(fig, 300)
+        fig.update_layout(showlegend=False)
+        st.plotly_chart(fig, use_container_width=True)
+        st.markdown('<div class="section-kicker">Priority profile</div>', unsafe_allow_html=True)
+        if not bookings.empty:
+            priority_counts = bookings["priority"].value_counts().reindex(
+                ["CRITICAL", "HIGH", "NORMAL", "LOW"], fill_value=0
+            ).rename_axis("Priority").reset_index(name="Bookings")
+            pfig = px.bar(
+                priority_counts, x="Priority", y="Bookings", color="Priority",
+                color_discrete_map=PRIORITY_COLORS,
+            )
+            pfig = style_figure(pfig, 245)
+            pfig.update_layout(showlegend=False)
+            st.plotly_chart(pfig, use_container_width=True)
 
-st.divider(); st.caption("Workshop Rush · DWR-Bench research prototype · Synthetic data only · LLM output is advisory; CP-SAT and independent verification govern schedule validity.")
+    st.divider()
+    st.markdown('<div class="section-kicker">Booking-level detail</div>', unsafe_allow_html=True)
+    st.subheader("Revised booking plan")
+    plan_view = readable_plan(plan)
+    if not plan_view.empty:
+        st.dataframe(plan_view, use_container_width=True, hide_index=True, height=390)
+    else:
+        st.info("No booking decisions are available.")
+
+    with st.expander("Disruption impact and baseline comparison"):
+        st.write(
+            f"Unavailable bays: {', '.join(offline) if offline else 'None'}  ·  "
+            f"Absent technicians: {', '.join(absent) if absent else 'None'}"
+        )
+        if baseline is not None:
+            comparison = pd.DataFrame([
+                {"Measure": "Scheduled bookings", "Baseline": base_metrics.get("scheduled", 0), "Current": metrics.get("scheduled", 0)},
+                {"Measure": "Escalated bookings", "Baseline": base_metrics.get("escalated", 0), "Current": metrics.get("escalated", 0)},
+                {"Measure": "Mean tardiness (min)", "Baseline": base_metrics.get("mean_tardiness_min", 0), "Current": metrics.get("mean_tardiness_min", 0)},
+            ])
+            st.dataframe(comparison, use_container_width=True, hide_index=True)
+
+    if not escalated.empty:
+        st.markdown('<div class="section-kicker">Requires attention</div>', unsafe_allow_html=True)
+        st.subheader("Escalated bookings")
+        st.dataframe(
+            readable_plan(escalated),
+            use_container_width=True,
+            hide_index=True,
+        )
+
+with insights_tab:
+    st.markdown('<div class="section-kicker">Multi-agent decision support</div>', unsafe_allow_html=True)
+    st.subheader("Agent 2 · AI triage")
+    st.markdown('<p class="panel-note">Triage interprets advisor notes and customer context. It recommends urgency and recovery actions; it does not assign bays, technicians or appointment times.</p>', unsafe_allow_html=True)
+    if not triage.empty:
+        triage_view = triage.merge(
+            bookings[["job_id", "job_title", "priority", "customer_tier", "parts_delayed"]],
+            on="job_id", how="left",
+        )
+        triage_cols = [
+            c for c in ["job_id", "job_title", "priority", "recommended_priority", "customer_tier", "parts_delayed", "compensation_tier", "rationale", "source"]
+            if c in triage_view.columns
+        ]
+        st.dataframe(
+            triage_view[triage_cols].rename(columns={
+                "job_id": "Booking ID", "job_title": "Service",
+                "priority": "Recorded priority", "recommended_priority": "Triage priority",
+                "customer_tier": "Customer tier", "parts_delayed": "Parts delay",
+                "compensation_tier": "Recovery recommendation", "rationale": "Reason",
+                "source": "Triage source",
+            }),
+            use_container_width=True, hide_index=True, height=360,
+        )
+
+    st.divider()
+    st.markdown('<div class="section-kicker">Agent 1 · Constraint optimizer</div>', unsafe_allow_html=True)
+    st.subheader("Solver performance")
+    s1, s2, s3, s4 = st.columns(4)
+    with s1:
+        metric_card("SOLVER STATUS", str(solver.get("status", "—")), "OR-Tools CP-SAT")
+    with s2:
+        metric_card("SOLVE TIME", f"{float(solver.get('wall_time_sec') or 0):.3f}s", "Solver wall time")
+    with s3:
+        metric_card("REPLAN ATTEMPTS", str(solver.get("replan_attempts", 0)), "Bounded feedback loop")
+    with s4:
+        metric_card("FEEDBACK EXCLUSIONS", str(solver.get("verifier_feedback_exclusions", 0)), "Rejected assignments")
+
+    history = solver.get("replan_history", [])
+    if history:
+        st.subheader("Replanning trace")
+        history_df = pd.DataFrame(history).rename(columns={
+            "attempt": "Attempt", "solver_status": "Solver status",
+            "verification_valid": "Verification passed",
+            "violation_count": "Violations",
+            "forbidden_assignment_count": "Excluded assignments",
+        })
+        st.dataframe(history_df, use_container_width=True, hide_index=True)
+
+    st.subheader("Independent verification")
+    v1, v2, v3 = st.columns(3)
+    with v1:
+        metric_card("VERIFICATION", "PASSED" if verification.get("valid") else "FAILED", "Independent hard-constraint audit")
+    with v2:
+        metric_card("DECISIONS COMPLETE", f"{verification.get('completeness_rate', 0):.0%}", f"{verification.get('decision_count', 0)} / {verification.get('booking_count', 0)} bookings")
+    with v3:
+        metric_card("VIOLATIONS", str(verification.get("violation_count", 0)), "Expected: zero")
+    violations = verification.get("violations", [])
+    if violations:
+        st.error("The proposed schedule has verification findings. It must not be approved.")
+        st.dataframe(pd.DataFrame(violations), use_container_width=True, hide_index=True)
+    else:
+        st.success("No hard-constraint violations were detected. Every booking has a recorded decision.")
+    with st.expander("Technical metadata (JSON)"):
+        st.json(solver)
+        st.json(verification)
+
+with benchmark_tab:
+    st.markdown('<div class="section-kicker">Experimental design</div>', unsafe_allow_html=True)
+    st.subheader("Dynamic Workshop Rescheduling Benchmark")
+    st.write("DWR-Bench contains 2,000 reproducible synthetic workshop days across Normal, Peak/Rush and Cascading Outage operating regimes.")
+    b1, b2, b3 = st.columns(3)
+    with b1:
+        metric_card("BENCHMARK DAYS", "2,000", "Generated dataset")
+    with b2:
+        metric_card("OPERATING REGIMES", "3", "Normal · Peak/Rush · Cascading Outage")
+    with b3:
+        metric_card("DATA SOURCE", "Synthetic", "No real customer records")
+    regime_info = pd.DataFrame([
+        {"Regime": "Normal", "Target bay utilization": "65–75%", "Scenario": "Standard workshop operations"},
+        {"Regime": "Peak/Rush", "Target bay utilization": "85–95%", "Scenario": "High booking pressure"},
+        {"Regime": "Cascading Outage", "Target bay utilization": "85–95%", "Scenario": "Bay outage, technician absence and parts delays"},
+    ])
+    st.dataframe(regime_info, use_container_width=True, hide_index=True)
+    st.subheader("Reproducible benchmark commands")
+    st.code(
+        "python -m src.data_prep\n"
+        "python scripts/run_benchmark.py --days 2000 --evaluate-days 30 --seed 20261214 --time-limit 5",
+        language="bash",
+    )
+    st.caption("The generator creates the full dataset; evaluate-days controls how many days are actually solved. Report the completed evaluation count, time limit and solver statuses separately.")
+    st.subheader("Evaluation measures")
+    st.markdown(
+        "- Scheduled and escalated bookings\n"
+        "- Mean tardiness and on-time rate\n"
+        "- Realized bay utilization and disruption regime\n"
+        "- Solver runtime and status\n"
+        "- Independent verification validity and violation count"
+    )
+
+with manager_tab:
+    st.markdown('<div class="section-kicker">Human-in-the-loop governance</div>', unsafe_allow_html=True)
+    st.subheader("Manager review and export")
+    st.write("Review the proposed schedule and unresolved bookings before approving this version.")
+    if not publishable:
+        st.error("Approval is disabled because the solver result is not publishable or independent verification did not pass.")
+    else:
+        st.success("The current schedule is eligible for manager review.")
+        if not escalated.empty:
+            st.warning(f"{len(escalated)} booking(s) require a manager decision or customer recovery plan.")
+            st.dataframe(readable_plan(escalated), use_container_width=True, hide_index=True)
+        st.session_state.approved = st.checkbox(
+            "I have reviewed this schedule and approve this version.",
+            value=st.session_state.approved,
+        )
+        if st.session_state.approved:
+            output = io.BytesIO()
+            with pd.ExcelWriter(output, engine="openpyxl") as writer:
+                plan.to_excel(writer, index=False, sheet_name="Verified Schedule")
+                triage.to_excel(writer, index=False, sheet_name="Agent Triage")
+                pd.DataFrame(verification.get("violations", [])).to_excel(writer, index=False, sheet_name="Verification")
+                enriched.to_excel(writer, index=False, sheet_name="Bookings")
+                if baseline is not None and not baseline["plan"].empty:
+                    baseline["plan"].to_excel(writer, index=False, sheet_name="Baseline Schedule")
+            st.download_button(
+                "Download approved schedule (Excel)",
+                data=output.getvalue(),
+                file_name="workshop_rush_approved_schedule.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                type="primary",
+            )
+            st.caption("Approval is recorded in this demo session. No customer messages are sent.")
+
+st.divider()
+st.caption(
+    "Workshop Rush · DWR-Bench research prototype · Synthetic data only · "
+    "LLM triage is advisory; CP-SAT scheduling and independent verification govern schedule validity."
+)
