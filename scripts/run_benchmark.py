@@ -1,32 +1,153 @@
+"""Generate DWR-Bench and evaluate a reproducible sample with CP-SAT."""
 from __future__ import annotations
-import argparse, json, sys
+
+import argparse
+import json
+import sys
 from pathlib import Path
+
 import pandas as pd
-ROOT=Path(__file__).resolve().parents[1]; sys.path.insert(0,str(ROOT))
-from src.data_prep import generate_benchmark, generate_workshop_day
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
 from src.agents import run_neuro_symbolic_pipeline
+from src.data_prep import generate_benchmark, generate_workshop_day
 from src.evaluation import evaluate_plan
 
-def main():
-    p=argparse.ArgumentParser(description="Generate DWR-Bench and evaluate a reproducible sample.")
-    p.add_argument("--days",type=int,default=2000); p.add_argument("--seed",type=int,default=20261214)
-    p.add_argument("--evaluate-days",type=int,default=30,help="Number of days to solve; keep small for local runs.")
-    p.add_argument("--output",default="data"); p.add_argument("--time-limit",type=int,default=5)
-    a=p.parse_args(); days,jobs,manifest=generate_benchmark(a.output,a.days,a.seed)
-    print("Generated:",json.dumps(manifest,indent=2))
-    # Benchmark generation is separated from solving so the full 2,000-day suite is reproducible.
-    rows=[]
-    for _,meta in days.head(min(a.evaluate_days,len(days))).iterrows():
-        b,bays,techs,_=generate_workshop_day(int(meta.seed),str(meta.regime),str(meta.day_id))
-        outage=[meta.bay_down] if str(meta.bay_down) else []
-        absent=[meta.absent_technician] if str(meta.absent_technician) else []
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        description="Generate DWR-Bench and evaluate a reproducible sample."
+    )
+    parser.add_argument("--days", type=int, default=2000, help="Number of synthetic days to generate.")
+    parser.add_argument("--seed", type=int, default=20261214, help="Fixed random seed.")
+    parser.add_argument(
+        "--evaluate-days", type=int, default=30,
+        help="Maximum number of generated days to pass to the solver."
+    )
+    parser.add_argument("--output", default="data", help="Directory for generated data and results.")
+    parser.add_argument(
+        "--time-limit", type=float, default=5.0,
+        help="CP-SAT time limit in seconds for each evaluated day."
+    )
+    return parser
+
+
+def evaluate_sample(days, evaluate_days, time_limit, output_dir):
+    """Solve the first N generated days and persist per-day results plus a summary."""
+    selected = days.head(min(evaluate_days, len(days)))
+    rows = []
+
+    for _, meta in selected.iterrows():
+        base = {"day_id": str(meta.day_id), "regime": str(meta.regime)}
         try:
-            res=run_neuro_symbolic_pipeline(b,bays,techs,outage,absent,use_llm=False,time_limit=a.time_limit)
-            m=evaluate_plan(res["plan"],res["enriched_bookings"])
-            rows.append({"day_id":meta.day_id,"regime":meta.regime,**m,"valid":res["verification"]["valid"],"solver_status":res["solver"]["status"]})
-        except RuntimeError as e:
-            print(e); print("Benchmark data generated; install OR-Tools to run solver evaluation."); break
-    if rows:
-        result=pd.DataFrame(rows); out=Path(a.output); result.to_csv(out/"benchmark_results_sample.csv",index=False)
-        print(result.groupby("regime").agg(days=("day_id","count"),scheduled=("scheduled","mean"),escalated=("escalated","mean"),valid_rate=("valid","mean")).to_string())
-if __name__=="__main__": main()
+            bookings, bays, technicians, _ = generate_workshop_day(
+                int(meta.seed), str(meta.regime), str(meta.day_id)
+            )
+            unavailable_bays = [meta.bay_down] if str(meta.bay_down) else []
+            absent_technicians = [meta.absent_technician] if str(meta.absent_technician) else []
+
+            # This limit is forwarded through the orchestration layer to
+            # CpSolver.parameters.max_time_in_seconds for this individual day.
+            result = run_neuro_symbolic_pipeline(
+                bookings,
+                bays,
+                technicians,
+                unavailable_bays,
+                absent_technicians,
+                use_llm=False,
+                time_limit=float(time_limit),
+            )
+
+            solver = result.get("solver", {})
+            verification = result.get("verification", {})
+            metrics = evaluate_plan(result["plan"], result["enriched_bookings"])
+            rows.append({
+                **base,
+                **metrics,
+                "solver_status": solver.get("status", "NOT_REPORTED"),
+                "solver_wall_time_sec": solver.get("wall_time_sec"),
+                "solver_time_limit_sec": float(time_limit),
+                "verification_valid": bool(verification.get("valid", False)),
+                "verification_violation_count": verification.get("violation_count"),
+                "publishable": bool(solver.get("publishable", False)),
+                "error": "",
+            })
+        except Exception as exc:
+            rows.append({
+                **base,
+                "solver_status": "ERROR",
+                "solver_wall_time_sec": None,
+                "solver_time_limit_sec": float(time_limit),
+                "verification_valid": False,
+                "verification_violation_count": None,
+                "publishable": False,
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+            # Missing OR-Tools is an environment-wide issue; do not repeat the same failure.
+            if isinstance(exc, RuntimeError) and "OR-Tools is required" in str(exc):
+                break
+
+    output = Path(output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+    results = pd.DataFrame(rows)
+    results.to_csv(output / "benchmark_results_sample.csv", index=False)
+
+    statuses = results["solver_status"].value_counts().to_dict() if not results.empty else {}
+    completed = int((results["solver_status"] != "ERROR").sum()) if not results.empty else 0
+    summary = {
+        "generated_days": int(len(days)),
+        "requested_evaluation_days": int(evaluate_days),
+        "evaluation_attempts": int(len(results)),
+        "completed_solver_runs": completed,
+        "error_count": int(len(results) - completed),
+        "time_limit_seconds_per_solver_call": float(time_limit),
+        "solver_status_counts": {str(key): int(value) for key, value in statuses.items()},
+        "results_file": str(output / "benchmark_results_sample.csv"),
+    }
+    (output / "benchmark_summary_sample.json").write_text(
+        json.dumps(summary, indent=2), encoding="utf-8"
+    )
+
+    print("\nBenchmark evaluation summary:")
+    print(json.dumps(summary, indent=2))
+    if not results.empty:
+        valid = results[results["solver_status"] != "ERROR"]
+        if not valid.empty:
+            print("\nMean metrics by regime:")
+            metric_columns = [
+                column for column in ("scheduled", "escalated", "mean_tardiness_min", "on_time_rate")
+                if column in valid.columns
+            ]
+            if metric_columns:
+                print(valid.groupby("regime")[metric_columns].mean(numeric_only=True).round(3).to_string())
+
+    return summary
+
+
+def main():
+    parser = build_parser()
+    args = parser.parse_args()
+
+    if args.days < 1:
+        parser.error("--days must be at least 1.")
+    if args.evaluate_days < 1:
+        parser.error("--evaluate-days must be at least 1.")
+    if args.time_limit <= 0:
+        parser.error("--time-limit must be greater than 0.")
+
+    days, _, manifest = generate_benchmark(args.output, args.days, args.seed)
+    print("Generated dataset manifest:")
+    print(json.dumps(manifest, indent=2))
+
+    summary = evaluate_sample(days, args.evaluate_days, args.time_limit, args.output)
+    if summary["error_count"]:
+        raise SystemExit(
+            f"Benchmark finished with {summary['error_count']} solver error(s). "
+            "Inspect data/benchmark_results_sample.csv for details."
+        )
+
+
+if __name__ == "__main__":
+    main()
