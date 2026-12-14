@@ -29,7 +29,7 @@ def build_parser():
     parser.add_argument("--output", default="data", help="Directory for generated data and results.")
     parser.add_argument(
         "--time-limit", type=float, default=5.0,
-        help="CP-SAT time limit in seconds for each evaluated day."
+        help="CP-SAT time limit in seconds for each individual solver call."
     )
     return parser
 
@@ -49,7 +49,7 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
             absent_technicians = [meta.absent_technician] if str(meta.absent_technician) else []
 
             # This limit is forwarded through the orchestration layer to
-            # CpSolver.parameters.max_time_in_seconds for this individual day.
+            # CpSolver.parameters.max_time_in_seconds on every replan attempt.
             result = run_neuro_symbolic_pipeline(
                 bookings,
                 bays,
@@ -67,8 +67,12 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
                 **base,
                 **metrics,
                 "solver_status": solver.get("status", "NOT_REPORTED"),
-                "solver_wall_time_sec": solver.get("wall_time_sec"),
-                "solver_time_limit_sec": float(time_limit),
+                "solver_calls": int(solver.get("replan_attempts", 1)),
+                "final_solver_wall_time_sec": solver.get("wall_time_sec"),
+                "total_solver_wall_time_sec": solver.get(
+                    "total_solver_wall_time_sec", solver.get("wall_time_sec")
+                ),
+                "time_limit_seconds_per_solver_call": float(time_limit),
                 "verification_valid": bool(verification.get("valid", False)),
                 "verification_violation_count": verification.get("violation_count"),
                 "publishable": bool(solver.get("publishable", False)),
@@ -78,8 +82,10 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
             rows.append({
                 **base,
                 "solver_status": "ERROR",
-                "solver_wall_time_sec": None,
-                "solver_time_limit_sec": float(time_limit),
+                "solver_calls": 0,
+                "final_solver_wall_time_sec": None,
+                "total_solver_wall_time_sec": None,
+                "time_limit_seconds_per_solver_call": float(time_limit),
                 "verification_valid": False,
                 "verification_violation_count": None,
                 "publishable": False,
@@ -95,13 +101,18 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
     results.to_csv(output / "benchmark_results_sample.csv", index=False)
 
     statuses = results["solver_status"].value_counts().to_dict() if not results.empty else {}
-    completed = int((results["solver_status"] != "ERROR").sum()) if not results.empty else 0
+    completed_days = int((results["solver_status"] != "ERROR").sum()) if not results.empty else 0
+    completed = results[results["solver_status"] != "ERROR"] if not results.empty else results
     summary = {
         "generated_days": int(len(days)),
         "requested_evaluation_days": int(evaluate_days),
         "evaluation_attempts": int(len(results)),
-        "completed_solver_runs": completed,
-        "error_count": int(len(results) - completed),
+        "completed_evaluation_days": completed_days,
+        "error_count": int(len(results) - completed_days),
+        "total_solver_calls": int(completed["solver_calls"].fillna(0).sum()) if not completed.empty else 0,
+        "total_solver_wall_time_sec": round(
+            float(completed["total_solver_wall_time_sec"].fillna(0).sum()), 6
+        ) if not completed.empty else 0.0,
         "time_limit_seconds_per_solver_call": float(time_limit),
         "solver_status_counts": {str(key): int(value) for key, value in statuses.items()},
         "results_file": str(output / "benchmark_results_sample.csv"),
@@ -112,16 +123,16 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
 
     print("\nBenchmark evaluation summary:")
     print(json.dumps(summary, indent=2))
-    if not results.empty:
-        valid = results[results["solver_status"] != "ERROR"]
-        if not valid.empty:
-            print("\nMean metrics by regime:")
-            metric_columns = [
-                column for column in ("scheduled", "escalated", "mean_tardiness_min", "on_time_rate")
-                if column in valid.columns
-            ]
-            if metric_columns:
-                print(valid.groupby("regime")[metric_columns].mean(numeric_only=True).round(3).to_string())
+    if not completed.empty:
+        print("\nMean metrics by regime:")
+        metric_columns = [
+            column for column in (
+                "scheduled", "escalated", "review_required",
+                "mean_tardiness_min", "on_time_rate"
+            ) if column in completed.columns
+        ]
+        if metric_columns:
+            print(completed.groupby("regime")[metric_columns].mean(numeric_only=True).round(3).to_string())
 
     return summary
 
@@ -145,7 +156,7 @@ def main():
     if summary["error_count"]:
         raise SystemExit(
             f"Benchmark finished with {summary['error_count']} solver error(s). "
-            "Inspect data/benchmark_results_sample.csv for details."
+            "Inspect {Path(args.output) / 'benchmark_results_sample.csv'} for details."
         )
 
 
