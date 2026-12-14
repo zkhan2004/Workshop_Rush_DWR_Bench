@@ -67,6 +67,10 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
                 **base,
                 **metrics,
                 "solver_status": solver.get("status", "NOT_REPORTED"),
+                "solver_attempt_statuses": json.dumps([
+                    item.get("solver_status", "NOT_REPORTED")
+                    for item in solver.get("replan_history", [])
+                ]),
                 "solver_calls": int(solver.get("replan_attempts", 1)),
                 "final_solver_wall_time_sec": solver.get("wall_time_sec"),
                 "total_solver_wall_time_sec": solver.get(
@@ -100,7 +104,12 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
     results = pd.DataFrame(rows)
     results.to_csv(output / "benchmark_results_sample.csv", index=False)
 
-    statuses = results["solver_status"].value_counts().to_dict() if not results.empty else {}
+    final_statuses = results["solver_status"].value_counts().to_dict() if not results.empty else {}
+    attempt_statuses = {}
+    if not results.empty:
+        for encoded in results.loc[results["solver_status"] != "ERROR", "solver_attempt_statuses"]:
+            for status in json.loads(encoded or "[]"):
+                attempt_statuses[status] = attempt_statuses.get(status, 0) + 1
     completed_days = int((results["solver_status"] != "ERROR").sum()) if not results.empty else 0
     completed = results[results["solver_status"] != "ERROR"] if not results.empty else results
     summary = {
@@ -114,7 +123,8 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
             float(completed["total_solver_wall_time_sec"].fillna(0).sum()), 6
         ) if not completed.empty else 0.0,
         "time_limit_seconds_per_solver_call": float(time_limit),
-        "solver_status_counts": {str(key): int(value) for key, value in statuses.items()},
+        "final_solver_status_counts": {str(key): int(value) for key, value in final_statuses.items()},
+        "solver_attempt_status_counts": {str(key): int(value) for key, value in attempt_statuses.items()},
         "results_file": str(output / "benchmark_results_sample.csv"),
     }
     (output / "benchmark_summary_sample.json").write_text(
