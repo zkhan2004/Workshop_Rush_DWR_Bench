@@ -156,7 +156,7 @@ def main():
     if summary["error_count"]:
         raise SystemExit(
             f"Benchmark finished with {summary['error_count']} solver error(s). "
-            "Inspect {Path(args.output) / 'benchmark_results_sample.csv'} for details."
+            f"Inspect {Path(args.output) / 'benchmark_results_sample.csv'} for details."
         )
 
 
