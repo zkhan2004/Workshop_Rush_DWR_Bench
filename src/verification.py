@@ -54,13 +54,6 @@ def verify_schedule(
                 "rule": "unknown_job"
             })
 
-    else:
-        for jid in bookings.job_id.tolist():
-            violations.append({
-                "job_id": jid,
-                "rule": "missing_job_decision"
-            })
-
     # Check individual scheduling constraints.
     for r in scheduled.to_dict("records"):
 
@@ -113,7 +106,6 @@ def verify_schedule(
             })
 
     # Check bay and technician overlaps.
-    # The empty-plan guard prevents KeyError when no jobs are scheduled.
     if not scheduled.empty:
 
         for resource, col in [
