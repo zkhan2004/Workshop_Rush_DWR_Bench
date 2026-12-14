@@ -1,0 +1,10 @@
+services:
+  workshop-rush:
+    build: .
+    container_name: workshop_rush_dwr_bench
+    ports:
+      - "8501:8501"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-gpt-4o-mini}
+    restart: unless-stopped

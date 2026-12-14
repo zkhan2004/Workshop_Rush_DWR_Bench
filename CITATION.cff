@@ -1,0 +1,7 @@
+cff-version: 1.2.0
+message: "If you use DWR-Bench, cite this repository and record the release tag and generation seed."
+title: "Dynamic Workshop Rescheduling Benchmark (DWR-Bench)"
+version: 1.0.0
+date-released: 2026-12-14
+type: dataset
+abstract: "A fully synthetic benchmark for dynamic workshop rescheduling across Normal, Peak/Rush, and Cascading Outage operating regimes."
