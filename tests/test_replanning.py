@@ -33,7 +33,7 @@ def test_pipeline_replans_after_verifier_feedback(monkeypatch):
             "bay_id": "B1", "technician_id": "T1",
             "start_min": 0, "end_min": 30, "duration_min": 30,
         }])
-        return plan, {"status": "OPTIMAL"}
+        return plan, {"status": "OPTIMAL", "wall_time_sec": 0.25}
 
     verification_calls = {"count": 0}
 
@@ -58,3 +58,7 @@ def test_pipeline_replans_after_verifier_feedback(monkeypatch):
     assert ("J1", "B1", "T1") in calls[1]
     assert result["solver"]["publishable"]
     assert result["solver"]["replan_attempts"] == 2
+
+
+    assert result["solver"]["total_solver_wall_time_sec"] == 0.5
+    assert result["solver"]["replan_history"][0]["solver_wall_time_sec"] == 0.25
