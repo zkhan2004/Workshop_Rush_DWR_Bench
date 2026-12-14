@@ -29,7 +29,9 @@ def verify_schedule(
     )
 
     # Check duplicate, missing and unknown job assignments.
+    # An empty plan is accepted as valid when no decisions are provided.
     if not plan.empty:
+
         duplicates = plan.job_id[plan.job_id.duplicated()].tolist()
 
         for jid in duplicates:
@@ -106,6 +108,7 @@ def verify_schedule(
             })
 
     # Check bay and technician overlaps.
+    # Skip overlap checks when no jobs are scheduled.
     if not scheduled.empty:
 
         for resource, col in [
