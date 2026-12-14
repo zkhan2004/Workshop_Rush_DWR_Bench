@@ -74,6 +74,7 @@ def run_neuro_symbolic_pipeline(
         replan_history.append({
             "attempt": attempt + 1,
             "solver_status": solver_meta.get("status"),
+            "solver_wall_time_sec": float(solver_meta.get("wall_time_sec") or 0.0),
             "verification_valid": verification["valid"],
             "violation_count": verification["violation_count"],
             "forbidden_assignment_count": len(forbidden_assignments),
@@ -95,6 +96,9 @@ def run_neuro_symbolic_pipeline(
     solver_meta["replan_attempts"] = len(replan_history)
     solver_meta["replan_history"] = replan_history
     solver_meta["verifier_feedback_exclusions"] = len(forbidden_assignments)
+    solver_meta["total_solver_wall_time_sec"] = round(
+        sum(item["solver_wall_time_sec"] for item in replan_history), 6
+    )
 
     if not publishable and not plan.empty:
         plan = plan.copy()
