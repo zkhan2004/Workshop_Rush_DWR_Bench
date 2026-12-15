@@ -13,6 +13,8 @@ A research-oriented upgrade of the original Workshop Rush hackathon application.
 - **Agent 2 — Triage and Explanation Agent:** recommends urgency, compensation tier and rationale from booking context and advisor notes. Optional OpenAI structured-JSON triage is available when `OPENAI_API_KEY` is configured; a deterministic rule-based fallback is provided.
 - **Independent verification:** a separate verifier checks schedule assignments against hard constraints. A schedule is publishable only when the solver returns `OPTIMAL` or `FEASIBLE` and the independent verifier passes.
 - **DWR-Bench generator:** creates a reproducible synthetic dataset across Normal, Peak/Rush and Cascading Outage regimes.
+- **Greedy baseline:** a separate priority-first, earliest-feasible heuristic that respects the same resource and time constraints, for comparison with CP-SAT under identical live disruptions.
+- **Statistical profile:** a reproducible analysis script reports regime utilization, bootstrap 95% confidence intervals, duration coverage and integrity checks, while clearly distinguishing synthetic variability from real-world validity.
 - **Research and deployment assets:** Colab notebook, benchmark runner, automated tests, requirements files, Dockerfile and Docker Compose configuration.
 
 ## Scenario design
@@ -85,7 +87,7 @@ To generate a different number of days or use another seed, call `generate_bench
 python scripts/run_benchmark.py --days 2000 --evaluate-days 30 --seed 20261214 --time-limit 5
 ```
 
-The script generates the requested dataset, then evaluates up to 30 generated days. The five-second limit is applied separately to each CP-SAT solver call. The implementation forwards `--time-limit` through the orchestration layer to `CpSolver.parameters.max_time_in_seconds`.
+The script generates the requested dataset, then evaluates up to 30 generated days. Evaluation samples are selected in a reproducible round-robin across operating regimes. The five-second limit is applied separately to each CP-SAT solver call. The implementation forwards `--time-limit` through the orchestration layer to `CpSolver.parameters.max_time_in_seconds`.
 
 The script writes:
 
@@ -93,6 +95,20 @@ The script writes:
 - `data/benchmark_summary_sample.json` — generated-day count, requested and attempted evaluation counts, completed evaluation days, total CP-SAT calls, total solver wall time, error count, per-call time limit, final evaluation-status distribution and per-attempt CP-SAT status distribution.
 
 Do not state that 2,000 days were solver-evaluated when only 30 were selected. Report separately: generated dataset size, number of solver calls that returned a status, solver status counts, time limit per call, seed and the metrics calculated for the evaluated sample. `OPTIMAL` and `FEASIBLE` are successful solution statuses; `INFEASIBLE`, `UNKNOWN` and errors must be reported separately.
+
+## Statistical benchmark analysis
+
+After generating DWR-Bench, run:
+
+```bash
+python scripts/analyze_benchmark.py
+```
+
+This writes `data/dwr_bench_analysis.json` with regime-level utilization means and bootstrap 95% confidence intervals, target-band checks, booking-duration coverage and data-integrity checks. These intervals quantify variation within the synthetic benchmark; they do not establish real-world population validity. See `docs/RESEARCH_VALIDATION.md` for interpretation guidance.
+
+## Greedy baseline comparison
+
+`src/baseline_agent.py` provides a deterministic priority-first, earliest-feasible comparator. The live dashboard compares its schedule with CP-SAT using the same current bookings and selected unavailable bays/technicians. It is a heuristic baseline, not an optimal solver. The benchmark paper should additionally compare both methods on the same stratified multi-day evaluation sample.
 
 ## Optional LLM triage
 
@@ -164,6 +180,8 @@ Workshop_Rush_DWR_Bench/
 │   ├── dwr_bench_bookings.csv
 │   └── dwr_bench_manifest.json
 ├── scripts/run_benchmark.py
+├── scripts/analyze_benchmark.py
+├── docs/RESEARCH_VALIDATION.md
 ├── src/
 │   ├── data_prep.py
 │   ├── triage_agent.py
