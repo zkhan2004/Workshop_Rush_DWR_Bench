@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -33,10 +34,14 @@ def build_parser():
         "--time-limit", type=float, default=5.0,
         help="CP-SAT time limit in seconds for each individual solver call."
     )
+    parser.add_argument(
+        "--triage-mode", choices=("rules", "llm"), default="rules",
+        help="Triage method. The LLM mode requires OPENAI_API_KEY and the optional OpenAI dependency."
+    )
     return parser
 
 
-def evaluate_sample(days, evaluate_days, time_limit, output_dir):
+def evaluate_sample(days, evaluate_days, time_limit, output_dir, triage_mode='rules'):
     """Solve the first N generated days and persist per-day results plus a summary."""
     # Select regimes in a reproducible round-robin order so small samples
     # do not accidentally over-represent whichever regime appears first.
@@ -75,7 +80,7 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
                 technicians,
                 unavailable_bays,
                 absent_technicians,
-                use_llm=False,
+                use_llm=(triage_mode == 'llm'),
                 time_limit=float(time_limit),
             )
 
@@ -91,9 +96,14 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
                 greedy_plan, comparison_bookings, bays, technicians,
                 unavailable_bays, absent_technicians,
             )
+            triage_sources = result["triage"]["source"].value_counts().to_dict()
+            llm_fallback_count = int(result["triage"].get("llm_fallback_reason", pd.Series(dtype=object)).notna().sum())
             rows.append({
                 **base,
                 **metrics,
+                "triage_mode_requested": triage_mode,
+                "triage_source_counts": json.dumps({str(k): int(v) for k, v in triage_sources.items()}, sort_keys=True),
+                "llm_fallback_count": llm_fallback_count,
                 "greedy_scheduled": greedy_metrics.get("scheduled"),
                 "greedy_escalated": greedy_metrics.get("escalated"),
                 "greedy_mean_tardiness_min": greedy_metrics.get("mean_tardiness_min"),
@@ -127,6 +137,9 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
         except Exception as exc:
             rows.append({
                 **base,
+                "triage_mode_requested": triage_mode,
+                "triage_source_counts": "{}",
+                "llm_fallback_count": None,
                 "solver_status": "ERROR",
                 "solver_attempt_statuses": "[]",
                 "solver_calls": 0,
@@ -180,7 +193,16 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
                 for column in comparison_columns
             }
 
+    triage_source_totals = {}
+    if not results.empty:
+        for encoded in results.loc[results["solver_status"] != "ERROR", "triage_source_counts"]:
+            for source, count in json.loads(encoded or "{}").items():
+                triage_source_totals[source] = triage_source_totals.get(source, 0) + int(count)
+
     summary = {
+        "triage_mode_requested": triage_mode,
+        "triage_source_totals": triage_source_totals,
+        "llm_fallback_count": int(completed["llm_fallback_count"].fillna(0).sum()) if not completed.empty else 0,
         "generated_days": int(len(days)),
         "requested_evaluation_days": int(evaluate_days),
         "evaluation_attempts": int(len(results)),
@@ -233,7 +255,15 @@ def main():
     print("Generated dataset manifest:")
     print(json.dumps(manifest, indent=2))
 
-    summary = evaluate_sample(days, args.evaluate_days, args.time_limit, args.output)
+    if args.triage_mode == "llm":
+        if not os.getenv("OPENAI_API_KEY"):
+            parser.error("--triage-mode llm requires OPENAI_API_KEY; no silent rules-only substitution is performed.")
+        try:
+            import openai  # noqa: F401
+        except ImportError:
+            parser.error("--triage-mode llm requires the optional dependency. Install with: pip install -r requirements-llm.txt")
+
+    summary = evaluate_sample(days, args.evaluate_days, args.time_limit, args.output, args.triage_mode)
     if summary["error_count"]:
         raise SystemExit(
             f"Benchmark finished with {summary['error_count']} solver error(s). "
