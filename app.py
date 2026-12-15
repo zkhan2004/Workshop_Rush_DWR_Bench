@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 from src.data_prep import generate_workshop_day
 from src.agents import run_neuro_symbolic_pipeline
 from src.evaluation import evaluate_plan
+from src.baseline_agent import greedy_schedule
 
 
 # ---------------------------------------------------------------------
@@ -252,10 +253,24 @@ config_changed = st.session_state.get("last_config") != current_config
 if recalculate or st.session_state.result is None or config_changed:
     with st.spinner("Running triage, CP-SAT optimization and independent verification..."):
         try:
-            if st.session_state.baseline is None:
-                st.session_state.baseline = run_neuro_symbolic_pipeline(
-                    bookings, bays, techs, [], [], use_llm=False, time_limit=15
+            baseline_config = (tuple(sorted(offline)), tuple(sorted(absent)))
+            if (
+                st.session_state.baseline is None
+                or st.session_state.get("baseline_config") != baseline_config
+            ):
+                greedy_plan = greedy_schedule(
+                    bookings, bays, techs, offline, absent
                 )
+                st.session_state.baseline = {
+                    "plan": greedy_plan,
+                    "enriched_bookings": bookings.copy(),
+                    "solver": {
+                        "status": "GREEDY_BASELINE",
+                        "publishable": True,
+                        "method": "Priority-first earliest-feasible heuristic",
+                    },
+                }
+                st.session_state.baseline_config = baseline_config
             st.session_state.result = run_neuro_symbolic_pipeline(
                 bookings, bays, techs, offline, absent,
                 use_llm=use_llm, time_limit=15,
@@ -481,37 +496,126 @@ with insights_tab:
         st.json(verification)
 
 with benchmark_tab:
-    st.markdown('<div class="section-kicker">Experimental design</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-kicker">Experimental design and validation</div>', unsafe_allow_html=True)
     st.subheader("Dynamic Workshop Rescheduling Benchmark")
-    st.write("DWR-Bench contains 2,000 reproducible synthetic workshop days across Normal, Peak/Rush and Cascading Outage operating regimes.")
-    b1, b2, b3 = st.columns(3)
-    with b1:
-        metric_card("BENCHMARK DAYS", "2,000", "Generated dataset")
-    with b2:
-        metric_card("OPERATING REGIMES", "3", "Normal · Peak/Rush · Cascading Outage")
-    with b3:
-        metric_card("DATA SOURCE", "Synthetic", "No real customer records")
-    regime_info = pd.DataFrame([
-        {"Regime": "Normal", "Target bay utilization": "65–75%", "Scenario": "Standard workshop operations"},
-        {"Regime": "Peak/Rush", "Target bay utilization": "85–95%", "Scenario": "High booking pressure"},
-        {"Regime": "Cascading Outage", "Target bay utilization": "85–95%", "Scenario": "Bay outage, technician absence and parts delays"},
+    st.write(
+        "DWR-Bench is a reproducible synthetic benchmark for dynamic workshop scheduling. "
+        "It contains 2,000 generated workshop days and 67,168 booking records in the committed v1.0.0 dataset."
+    )
+
+    days_path = ROOT / "data" / "dwr_bench_days.csv"
+    jobs_path = ROOT / "data" / "dwr_bench_bookings.csv"
+    if days_path.exists() and jobs_path.exists():
+        try:
+            bench_days = pd.read_csv(days_path)
+            bench_jobs = pd.read_csv(jobs_path)
+            d1, d2, d3, d4 = st.columns(4)
+            with d1:
+                metric_card("GENERATED DAYS", f"{len(bench_days):,}", "Committed benchmark")
+            with d2:
+                metric_card("BOOKING RECORDS", f"{len(bench_jobs):,}", "Synthetic jobs")
+            with d3:
+                metric_card("REGIMES", str(bench_days["regime"].nunique()), "Normal · Peak · Outage")
+            with d4:
+                metric_card("DURATION VALUES", str(bench_jobs["duration_min"].nunique()), "Distinct sampled durations")
+
+            regime_summary = (
+                bench_days.groupby("regime")["realized_bay_utilization"]
+                .agg(days="count", mean_utilization="mean", minimum="min", maximum="max")
+                .reset_index()
+            )
+            target_bands = {
+                "Normal": (0.65, 0.75),
+                "Peak/Rush": (0.85, 0.95),
+                "Cascading Outage": (0.85, 0.95),
+            }
+            regime_summary["target_band"] = regime_summary["regime"].map(
+                {key: f"{low:.0%}–{high:.0%}" for key, (low, high) in target_bands.items()}
+            )
+            regime_summary["days_in_target_band"] = regime_summary.apply(
+                lambda row: int(
+                    bench_days.loc[bench_days["regime"] == row["regime"], "realized_bay_utilization"]
+                    .between(*target_bands[row["regime"]]).sum()
+                ),
+                axis=1,
+            )
+            regime_summary["mean_utilization"] = regime_summary["mean_utilization"].map(lambda value: f"{value:.1%}")
+            regime_summary["minimum"] = regime_summary["minimum"].map(lambda value: f"{value:.1%}")
+            regime_summary["maximum"] = regime_summary["maximum"].map(lambda value: f"{value:.1%}")
+            st.subheader("Observed utilization by operating regime")
+            st.dataframe(regime_summary, use_container_width=True, hide_index=True)
+
+            util_fig = px.box(
+                bench_days, x="regime", y="realized_bay_utilization", color="regime",
+                points=False, title="Realized bay workload utilization",
+            )
+            util_fig.update_yaxes(tickformat=".0%", title="Bay utilization")
+            st.plotly_chart(style_figure(util_fig, 340), use_container_width=True)
+
+            duration_fig = px.histogram(
+                bench_jobs, x="duration_min", nbins=30,
+                title="Stochastic repair-duration distribution",
+            )
+            duration_fig.update_xaxes(title="Sampled repair duration (minutes)")
+            duration_fig.update_yaxes(title="Booking records")
+            st.plotly_chart(style_figure(duration_fig, 320), use_container_width=True)
+
+            delayed = bench_jobs.copy()
+            delayed["parts_delayed"] = delayed["parts_delayed"].astype(str).str.lower().isin(["true", "1"])
+            delay_counts = delayed.groupby("day_id")["parts_delayed"].sum().rename("delayed_jobs")
+            outage_days = bench_days[bench_days["regime"] == "Cascading Outage"]
+            outage_delay_count = int(delay_counts.reindex(outage_days["day_id"]).fillna(0).sum())
+            st.caption(
+                f"Duration range: {bench_jobs['duration_min'].min()}–{bench_jobs['duration_min'].max()} minutes. "
+                f"Cascading-outage delayed-parts records: {outage_delay_count}. "
+                "All records are synthetic; these statistics describe the generator, not a real workshop population."
+            )
+        except Exception as exc:
+            st.warning(f"Benchmark data could not be profiled: {exc}")
+    else:
+        st.warning("The committed DWR-Bench CSV files were not found in the data directory.")
+
+    st.subheader("Live scenario: greedy baseline versus CP-SAT")
+    compare = pd.DataFrame([
+        {"Measure": "Scheduled bookings", "Greedy baseline": base_metrics.get("scheduled", 0), "CP-SAT": metrics.get("scheduled", 0)},
+        {"Measure": "Escalated bookings", "Greedy baseline": base_metrics.get("escalated", 0), "CP-SAT": metrics.get("escalated", 0)},
+        {"Measure": "Mean tardiness (min)", "Greedy baseline": base_metrics.get("mean_tardiness_min"), "CP-SAT": metrics.get("mean_tardiness_min")},
+        {"Measure": "On-time rate", "Greedy baseline": base_metrics.get("on_time_rate"), "CP-SAT": metrics.get("on_time_rate")},
     ])
-    st.dataframe(regime_info, use_container_width=True, hide_index=True)
+    st.dataframe(compare, use_container_width=True, hide_index=True)
+    st.caption(
+        "Both methods receive the same live bookings, unavailable bays and absent technicians. "
+        "The greedy method is a deterministic priority-first heuristic; CP-SAT optimizes the constrained objective."
+    )
+
     st.subheader("Reproducible benchmark commands")
     st.code(
         "python -m src.data_prep\n"
+        "python scripts/analyze_benchmark.py\n"
         "python scripts/run_benchmark.py --days 2000 --evaluate-days 30 --seed 20261214 --time-limit 5",
         language="bash",
     )
-    st.caption("The generator creates the full dataset; evaluate-days controls how many workshop days are evaluated. A day may trigger multiple CP-SAT calls if verifier feedback requires replanning. Report completed evaluation days, total solver calls, per-call time limits and solver-attempt statuses separately.")
-    st.subheader("Evaluation measures")
-    st.markdown(
-        "- Scheduled and escalated bookings\n"
-        "- Mean tardiness and on-time rate\n"
-        "- Realized bay utilization and disruption regime\n"
-        "- Solver runtime and status\n"
-        "- Independent verification validity and violation count"
+    st.caption(
+        "The 2,000-day dataset is generated independently from solver evaluation. "
+        "The evaluation command above solves a 30-day sample, not all 2,000 days. "
+        "Use --evaluate-days 2000 for a full benchmark run, subject to runtime and compute limits."
     )
+    st.subheader("Research metrics")
+    st.markdown(
+        "- Scheduled, escalated and review-required bookings\n"
+        "- Mean tardiness and on-time rate\n"
+        "- Realized utilization by regime and disruption type\n"
+        "- CP-SAT status, per-call runtime and total replanning runtime\n"
+        "- Independent verification pass rate and hard-constraint violations\n"
+        "- Greedy-versus-CP-SAT performance under identical scenarios"
+    )
+    with st.expander("Statistical interpretation and limitations"):
+        st.write(
+            "The generator uses log-normal repair-duration sampling and fixed, documented scenario assumptions. "
+            "Bootstrap confidence intervals quantify variation across generated days; they do not establish "
+            "external validity against real workshop operations. Domain calibration and real-world validation "
+            "remain future research requirements."
+        )
 
 with manager_tab:
     st.markdown('<div class="section-kicker">Human-in-the-loop governance</div>', unsafe_allow_html=True)
