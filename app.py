@@ -439,7 +439,12 @@ with insights_tab:
             on="job_id", how="left",
         )
         triage_cols = [
-            c for c in ["job_id", "job_title", "priority", "recommended_priority", "customer_tier", "parts_delayed", "compensation_tier", "rationale", "source"]
+            c for c in [
+                "job_id", "job_title", "priority", "recommended_priority",
+                "customer_tier", "parts_delayed", "compensation_tier",
+                "rationale", "recovery_action", "tradeoff_rationale",
+                "displacement_candidate_job_ids", "source",
+            ]
             if c in triage_view.columns
         ]
         st.dataframe(
@@ -448,6 +453,9 @@ with insights_tab:
                 "priority": "Recorded priority", "recommended_priority": "Triage priority",
                 "customer_tier": "Customer tier", "parts_delayed": "Parts delay",
                 "compensation_tier": "Recovery recommendation", "rationale": "Reason",
+                "recovery_action": "Recovery action proposal",
+                "tradeoff_rationale": "Trade-off explanation",
+                "displacement_candidate_job_ids": "Possible deferred bookings",
                 "source": "Triage source",
             }),
             use_container_width=True, hide_index=True, height=360,
