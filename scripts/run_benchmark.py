@@ -34,6 +34,10 @@ def build_parser():
         "--time-limit", type=float, default=5.0,
         help="CP-SAT time limit in seconds for each individual solver call."
     )
+    parser.add_argument(
+        "--triage-mode", choices=("rules", "llm"), default="rules",
+        help="Triage method. The LLM mode requires OPENAI_API_KEY and the optional OpenAI dependency."
+    )
     return parser
 
 
