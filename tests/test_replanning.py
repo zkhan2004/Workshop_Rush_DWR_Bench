@@ -17,7 +17,7 @@ def test_pipeline_replans_after_verifier_feedback(monkeypatch):
     monkeypatch.setattr(
         agents,
         "triage_bookings",
-        lambda frame, use_llm: pd.DataFrame([{
+        lambda frame, use_llm, verifier_feedback=None: pd.DataFrame([{
             "job_id": "J1", "recommended_priority": "NORMAL",
             "compensation_tier": "None", "rationale": "Test",
             "recovery_action": "Test recovery", "tradeoff_rationale": "Test trade-off",
