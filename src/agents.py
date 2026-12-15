@@ -39,7 +39,7 @@ def run_neuro_symbolic_pipeline(
 ):
     triage = triage_bookings(bookings, use_llm=use_llm)
     enriched = bookings.merge(
-        triage[["job_id", "recommended_priority", "compensation_tier", "rationale", "source"]],
+        triage[["job_id", "recommended_priority", "compensation_tier", "rationale", "recovery_action", "tradeoff_rationale", "displacement_candidate_job_ids", "source"]],
         on="job_id",
         how="left",
     )
