@@ -14,6 +14,8 @@ sys.path.insert(0, str(ROOT))
 from src.agents import run_neuro_symbolic_pipeline
 from src.data_prep import generate_benchmark, generate_workshop_day
 from src.evaluation import evaluate_plan
+from src.baseline_agent import greedy_schedule
+from src.verification import verify_schedule
 
 
 def build_parser():
@@ -80,9 +82,31 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
             solver = result.get("solver", {})
             verification = result.get("verification", {})
             metrics = evaluate_plan(result["plan"], result["enriched_bookings"])
+            greedy_plan = greedy_schedule(
+                bookings, bays, technicians, unavailable_bays, absent_technicians
+            )
+            greedy_metrics = evaluate_plan(greedy_plan, bookings)
+            greedy_verification = verify_schedule(
+                greedy_plan, bookings, bays, technicians,
+                unavailable_bays, absent_technicians,
+            )
             rows.append({
                 **base,
                 **metrics,
+                "greedy_scheduled": greedy_metrics.get("scheduled"),
+                "greedy_escalated": greedy_metrics.get("escalated"),
+                "greedy_mean_tardiness_min": greedy_metrics.get("mean_tardiness_min"),
+                "greedy_on_time_rate": greedy_metrics.get("on_time_rate"),
+                "greedy_verification_valid": bool(greedy_verification.get("valid", False)),
+                "greedy_verification_violation_count": greedy_verification.get("violation_count"),
+                "cp_sat_scheduled_delta_vs_greedy": (
+                    metrics.get("scheduled", 0) - greedy_metrics.get("scheduled", 0)
+                ),
+                "cp_sat_tardiness_delta_vs_greedy": (
+                    metrics.get("mean_tardiness_min") - greedy_metrics.get("mean_tardiness_min")
+                    if metrics.get("mean_tardiness_min") is not None
+                    and greedy_metrics.get("mean_tardiness_min") is not None else None
+                ),
                 "solver_status": solver.get("status", "NOT_REPORTED"),
                 "solver_attempt_statuses": json.dumps([
                     item.get("solver_status", "NOT_REPORTED")
@@ -129,6 +153,25 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
                 attempt_statuses[status] = attempt_statuses.get(status, 0) + 1
     completed_days = int((results["solver_status"] != "ERROR").sum()) if not results.empty else 0
     completed = results[results["solver_status"] != "ERROR"] if not results.empty else results
+    regime_comparison = {}
+    if not completed.empty:
+        comparison_columns = [
+            column for column in (
+                "scheduled", "escalated", "mean_tardiness_min", "on_time_rate",
+                "greedy_scheduled", "greedy_escalated",
+                "greedy_mean_tardiness_min", "greedy_on_time_rate",
+                "verification_valid", "greedy_verification_valid",
+            ) if column in completed.columns
+        ]
+        for regime_name, group in completed.groupby("regime"):
+            regime_comparison[str(regime_name)] = {
+                column: (
+                    float(group[column].dropna().mean())
+                    if group[column].notna().any() else None
+                )
+                for column in comparison_columns
+            }
+
     summary = {
         "generated_days": int(len(days)),
         "requested_evaluation_days": int(evaluate_days),
@@ -142,6 +185,7 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
         "time_limit_seconds_per_solver_call": float(time_limit),
         "final_solver_status_counts": {str(key): int(value) for key, value in final_statuses.items()},
         "solver_attempt_status_counts": {str(key): int(value) for key, value in attempt_statuses.items()},
+        "mean_metrics_by_regime": regime_comparison,
         "results_file": str(output / "benchmark_results_sample.csv"),
     }
     (output / "benchmark_summary_sample.json").write_text(
@@ -155,7 +199,9 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
         metric_columns = [
             column for column in (
                 "scheduled", "escalated", "review_required",
-                "mean_tardiness_min", "on_time_rate"
+                "mean_tardiness_min", "on_time_rate",
+                "greedy_scheduled", "greedy_escalated",
+                "greedy_mean_tardiness_min", "greedy_on_time_rate"
             ) if column in completed.columns
         ]
         if metric_columns:
