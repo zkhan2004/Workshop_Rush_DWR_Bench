@@ -10,7 +10,7 @@ A research-oriented upgrade of the original Workshop Rush hackathon application.
 
 - **Streamlit dashboard:** bay-outage and technician-absence controls, live replanning, schedule timeline, KPI summary, booking-level detail, manager review and Excel export.
 - **Agent 1 — Constraint and Optimization Agent:** Google OR-Tools CP-SAT assigns jobs to compatible bays and qualified technicians while enforcing equipment compatibility, technician skills, shift windows, release times, workshop closing time and bay/technician non-overlap.
-- **Agent 2 — Triage and Explanation Agent:** recommends urgency, compensation tier and rationale from booking context and advisor notes. Optional OpenAI structured-JSON triage is available when `OPENAI_API_KEY` is configured; a deterministic rule-based fallback is provided.
+- **Agent 2 — Triage and Explanation Agent:** recommends urgency, compensation tier, recovery action and possible lower-priority displacement candidates using booking notes and portfolio context. Structured verifier findings can be fed back into triage during replanning. Optional OpenAI structured tool-calling is available when `OPENAI_API_KEY` is configured; a deterministic rule-based fallback is provided.
 - **Independent verification:** a separate verifier checks schedule assignments against hard constraints. A schedule is publishable only when the solver returns `OPTIMAL` or `FEASIBLE` and the independent verifier passes.
 - **DWR-Bench generator:** creates a reproducible synthetic dataset across Normal, Peak/Rush and Cascading Outage regimes.
 - **Greedy baseline:** a separate priority-first, earliest-feasible heuristic that respects the same resource and time constraints, for comparison with CP-SAT under identical live disruptions.
@@ -143,7 +143,7 @@ Then open `http://localhost:8501`.
 Bookings + advisor notes + disruption state
                     |
                     v
-       Agent 2: Triage and explanation
+       Agent 2: Portfolio-aware triage / negotiation
                     |
                     v
        Agent 1: OR-Tools CP-SAT scheduler
@@ -153,8 +153,8 @@ Bookings + advisor notes + disruption state
              /                 \\
           PASS                 FAIL
            |                    |
-     Manager review       REVIEW_REQUIRED
-     + export             no approval/export
+     Manager review       Findings returned to Agent 2
+     + export             + bounded CP-SAT replan
 ```
 
 ## Research and reporting cautions
