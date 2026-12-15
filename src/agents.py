@@ -90,6 +90,24 @@ def run_neuro_symbolic_pipeline(
             break
         forbidden_assignments.update(new_feedback)
 
+        # Feed the independent verifier's structured findings back to Agent 2.
+        # The triage agent may revise urgency/recovery proposals, but it still
+        # cannot edit assignments or times; CP-SAT must solve the revised input.
+        triage = triage_bookings(
+            bookings,
+            use_llm=use_llm,
+            verifier_feedback=verification.get("violations", []),
+        )
+        enriched = bookings.merge(
+            triage[[
+                "job_id", "recommended_priority", "compensation_tier",
+                "rationale", "recovery_action", "tradeoff_rationale",
+                "displacement_candidate_job_ids", "source",
+            ]],
+            on="job_id",
+            how="left",
+        ).rename(columns={"recommended_priority": "triage_priority"})
+
     solver_feasible = solver_meta.get("status") in ("OPTIMAL", "FEASIBLE")
     publishable = bool(verification["valid"] and solver_feasible)
     solver_meta["publishable"] = publishable
