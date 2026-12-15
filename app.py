@@ -4,6 +4,7 @@ import io
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -524,6 +525,27 @@ with benchmark_tab:
                 .agg(days="count", mean_utilization="mean", minimum="min", maximum="max")
                 .reset_index()
             )
+            rng = np.random.default_rng(20261215)
+            ci_bounds = {}
+            for regime_name, regime_rows in bench_days.groupby("regime"):
+                values = regime_rows["realized_bay_utilization"].dropna().to_numpy(dtype=float)
+                if len(values):
+                    boot_means = np.array([
+                        rng.choice(values, size=len(values), replace=True).mean()
+                        for _ in range(1000)
+                    ])
+                    ci_bounds[regime_name] = (
+                        float(np.quantile(boot_means, 0.025)),
+                        float(np.quantile(boot_means, 0.975)),
+                    )
+                else:
+                    ci_bounds[regime_name] = (np.nan, np.nan)
+            regime_summary["mean_utilization_95_ci"] = regime_summary["regime"].map(
+                lambda name: (
+                    f"{ci_bounds[name][0]:.1%}–{ci_bounds[name][1]:.1%}"
+                    if np.isfinite(ci_bounds[name][0]) else "—"
+                )
+            )
             target_bands = {
                 "Normal": (0.65, 0.75),
                 "Peak/Rush": (0.85, 0.95),
@@ -543,6 +565,7 @@ with benchmark_tab:
             regime_summary["minimum"] = regime_summary["minimum"].map(lambda value: f"{value:.1%}")
             regime_summary["maximum"] = regime_summary["maximum"].map(lambda value: f"{value:.1%}")
             st.subheader("Observed utilization by operating regime")
+            st.caption("95% bootstrap confidence intervals summarize variability across generated synthetic days; they are not real-world population confidence intervals.")
             st.dataframe(regime_summary, use_container_width=True, hide_index=True)
 
             util_fig = px.box(
