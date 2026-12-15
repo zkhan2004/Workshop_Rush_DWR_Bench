@@ -20,7 +20,8 @@ def test_pipeline_replans_after_verifier_feedback(monkeypatch):
         lambda frame, use_llm: pd.DataFrame([{
             "job_id": "J1", "recommended_priority": "NORMAL",
             "compensation_tier": "None", "rationale": "Test",
-            "source": "test",
+            "recovery_action": "Test recovery", "tradeoff_rationale": "Test trade-off",
+            "displacement_candidate_job_ids": [], "source": "test",
         }]),
     )
 
