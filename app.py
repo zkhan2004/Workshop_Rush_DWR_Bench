@@ -254,17 +254,22 @@ config_changed = st.session_state.get("last_config") != current_config
 if recalculate or st.session_state.result is None or config_changed:
     with st.spinner("Running triage, CP-SAT optimization and independent verification..."):
         try:
-            baseline_config = (tuple(sorted(offline)), tuple(sorted(absent)))
+            st.session_state.result = run_neuro_symbolic_pipeline(
+                bookings, bays, techs, offline, absent,
+                use_llm=use_llm, time_limit=15,
+            )
+            baseline_config = current_config
             if (
                 st.session_state.baseline is None
                 or st.session_state.get("baseline_config") != baseline_config
             ):
+                comparison_bookings = st.session_state.result["enriched_bookings"]
                 greedy_plan = greedy_schedule(
-                    bookings, bays, techs, offline, absent
+                    comparison_bookings, bays, techs, offline, absent
                 )
                 st.session_state.baseline = {
                     "plan": greedy_plan,
-                    "enriched_bookings": bookings.copy(),
+                    "enriched_bookings": comparison_bookings.copy(),
                     "solver": {
                         "status": "GREEDY_BASELINE",
                         "publishable": True,
@@ -272,10 +277,6 @@ if recalculate or st.session_state.result is None or config_changed:
                     },
                 }
                 st.session_state.baseline_config = baseline_config
-            st.session_state.result = run_neuro_symbolic_pipeline(
-                bookings, bays, techs, offline, absent,
-                use_llm=use_llm, time_limit=15,
-            )
             st.session_state.approved = False
             st.session_state.last_config = current_config
         except Exception as exc:
