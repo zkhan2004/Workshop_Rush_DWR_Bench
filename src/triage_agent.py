@@ -43,6 +43,12 @@ def _rule_triage(job, portfolio_context=None):
 
     context = portfolio_context or {}
     candidates = context.get("lower_priority_candidates", [])
+    verifier_feedback = context.get("verifier_feedback", [])
+    if verifier_feedback:
+        reasons.append(
+            f"Verifier feedback received for {len(verifier_feedback)} finding(s); "
+            "the revised proposal must be checked again by the symbolic optimizer."
+        )
     if priority in ("CRITICAL", "HIGH") and candidates:
         recovery = "Ask CP-SAT to protect this urgent job; consider deferring lower-priority jobs if required."
         tradeoff = (
@@ -134,7 +140,9 @@ def triage_job(job, use_llm=True, portfolio_context=None):
                             "lower-priority jobs as possible displacement candidates, but only from the supplied "
                             "candidate IDs. Explain trade-offs transparently. Never assign bays, technicians, "
                             "start times or alter schedules. Never override safety, shift, equipment or parts constraints. "
-                            "The CP-SAT optimizer decides whether any proposed trade-off is feasible."
+                            "The CP-SAT optimizer decides whether any proposed trade-off is feasible. "
+                            "If verifier findings are supplied, address them in the recovery action and rationale "
+                            "without attempting to edit the schedule."
                         ),
                     },
                     {"role": "user", "content": json.dumps(payload)},
@@ -166,8 +174,8 @@ def triage_job(job, use_llm=True, portfolio_context=None):
     return _rule_triage(job, portfolio_context)
 
 
-def triage_bookings(bookings, use_llm=True):
-    """Triage each booking with a compact view of competing lower-priority work."""
+def triage_bookings(bookings, use_llm=True, verifier_feedback=None):
+    """Triage each booking with portfolio context and optional verifier feedback."""
     import pandas as pd
 
     rows = bookings.to_dict("records")
@@ -195,6 +203,7 @@ def triage_bookings(bookings, use_llm=True):
         context = {
             "portfolio_booking_count": len(rows),
             "lower_priority_candidates": candidates[:5],
+            "verifier_feedback": verifier_feedback or [],
         }
         records.append(triage_job(job, use_llm=use_llm, portfolio_context=context))
     return pd.DataFrame(records)
