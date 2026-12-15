@@ -621,16 +621,25 @@ with benchmark_tab:
     )
 
     st.subheader("Reproducible benchmark commands")
+    st.markdown("Run these commands **in order** from the repository root.")
+
+    st.markdown("**1. Generate the 2,000-day synthetic dataset**")
+    st.code("python -m src.data_prep", language="bash")
+
+    st.markdown("**2. Analyse dataset integrity and statistical profiles**")
+    st.code("python scripts/analyze_benchmark.py", language="bash")
+
+    st.markdown("**3. Run the solver benchmark on a reproducible 30-day sample**")
     st.code(
-        "python -m src.data_prep\n"
-        "python scripts/analyze_benchmark.py\n"
         "python scripts/run_benchmark.py --days 2000 --evaluate-days 30 --seed 20261214 --time-limit 5",
         language="bash",
     )
-    st.caption(
+
+    st.info(
         "The 2,000-day dataset is generated independently from solver evaluation. "
-        "The evaluation command above solves a 30-day sample, not all 2,000 days. "
-        "Use --evaluate-days 2000 for a full benchmark run, subject to runtime and compute limits."
+        "The command above evaluates only a 30-day sample, not all 2,000 days. "
+        "To attempt a full evaluation, replace --evaluate-days 30 with --evaluate-days 2000. "
+        "A full run may take substantially longer and depends on available compute resources."
     )
     st.subheader("Research metrics")
     st.markdown(
