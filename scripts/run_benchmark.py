@@ -36,7 +36,24 @@ def build_parser():
 
 def evaluate_sample(days, evaluate_days, time_limit, output_dir):
     """Solve the first N generated days and persist per-day results plus a summary."""
-    selected = days.head(min(evaluate_days, len(days)))
+    # Select regimes in a reproducible round-robin order so small samples
+    # do not accidentally over-represent whichever regime appears first.
+    groups = [group.reset_index(drop=True) for _, group in days.groupby("regime", sort=True)]
+    selected_rows = []
+    offset = 0
+    target_count = min(int(evaluate_days), len(days))
+    while len(selected_rows) < target_count:
+        added_this_round = False
+        for group in groups:
+            if offset < len(group):
+                selected_rows.append(group.iloc[offset])
+                added_this_round = True
+                if len(selected_rows) >= target_count:
+                    break
+        if not added_this_round:
+            break
+        offset += 1
+    selected = pd.DataFrame(selected_rows).reset_index(drop=True)
     rows = []
 
     for _, meta in selected.iterrows():
