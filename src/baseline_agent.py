@@ -41,7 +41,7 @@ def greedy_schedule(
     rows = []
     for job in jobs:
         jid = str(job["job_id"])
-        skill = job["required_skill"]
+        skill = job.get("required_skill")
         duration = int(job["duration_min"])
         release = int(job.get("release_min", 0))
         priority = str(job.get("triage_priority", job.get("priority", "NORMAL"))).upper()
