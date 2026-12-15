@@ -82,12 +82,13 @@ def evaluate_sample(days, evaluate_days, time_limit, output_dir):
             solver = result.get("solver", {})
             verification = result.get("verification", {})
             metrics = evaluate_plan(result["plan"], result["enriched_bookings"])
+            comparison_bookings = result["enriched_bookings"]
             greedy_plan = greedy_schedule(
-                bookings, bays, technicians, unavailable_bays, absent_technicians
+                comparison_bookings, bays, technicians, unavailable_bays, absent_technicians
             )
-            greedy_metrics = evaluate_plan(greedy_plan, bookings)
+            greedy_metrics = evaluate_plan(greedy_plan, comparison_bookings)
             greedy_verification = verify_schedule(
-                greedy_plan, bookings, bays, technicians,
+                greedy_plan, comparison_bookings, bays, technicians,
                 unavailable_bays, absent_technicians,
             )
             rows.append({
