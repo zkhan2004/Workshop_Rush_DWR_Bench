@@ -110,15 +110,19 @@ This writes `data/dwr_bench_analysis.json` with regime-level utilization means a
 
 `src/baseline_agent.py` provides a deterministic priority-first, earliest-feasible comparator. The live dashboard compares its schedule with CP-SAT using the same current bookings and selected unavailable bays/technicians. It is a heuristic baseline, not an optimal solver. The benchmark paper should additionally compare both methods on the same stratified multi-day evaluation sample.
 
-## Optional LLM triage
+## Optional LLM triage and ablation experiment
 
-Install the optional client:
+Install the optional client and set `OPENAI_API_KEY` securely:
 
 ```bash
 pip install -r requirements-llm.txt
 ```
 
-Set `OPENAI_API_KEY` in the environment before launching the app, or configure it in Streamlit Community Cloud secrets. The LLM triage toggle is off by default. If no key is available or the API call fails, the triage agent uses its deterministic fallback. The LLM does not assign bays, technicians or timestamps; CP-SAT remains responsible for scheduling.
+The application can use structured OpenAI tool-calling for triage, with a transparent rule-based fallback. The LLM does not assign bays, technicians or timestamps; CP-SAT remains responsible for scheduling.
+
+The benchmark runner supports explicit `--triage-mode rules` and `--triage-mode llm` options. The LLM mode requires both the API key and optional dependency; it stops rather than silently running a rules-only experiment. Each result records triage source counts and fallback counts so the actual LLM usage can be audited.
+
+Start with a three-day smoke test, then run both modes with the same seed and evaluation sample. Full commands, controls, reporting requirements and a results-table template are in [docs/EXPERIMENT_PROTOCOL.md](docs/EXPERIMENT_PROTOCOL.md). Do not claim an LLM performance improvement until the paired experiments have actually been run and the results have been analysed.
 
 ## Automated tests
 
