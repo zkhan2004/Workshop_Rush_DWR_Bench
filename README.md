@@ -145,6 +145,16 @@ Outputs:
 
 A requested LLM run is not automatically a successful LLM experiment: inspect `triage_structured_llm_count`, `triage_rule_fallback_count` and `triage_fallback_rate`. If all calls fall back to rules, report that the LLM condition was not successfully evaluated. The LLM is advisory and cannot assign resources or timestamps.
 
+## Multi-seed generator sensitivity analysis
+
+To check whether the synthetic workload profile is overly dependent on one random seed, run:
+
+```bash
+python scripts/run_sensitivity.py --seeds 20261214,20261215,20261216 --days-per-seed 2000
+```
+
+This generates three independent 2,000-day datasets under `data/sensitivity/seed_<seed>/` and reports per-regime utilization, booking volume, target-band coverage and bootstrap intervals. It evaluates the generator only; it does not run CP-SAT or establish real-world validity. Use the same protocol with additional pre-specified seeds for a stronger sensitivity study.
+
 ## Automated tests
 
 ```bash
