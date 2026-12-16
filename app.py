@@ -216,11 +216,13 @@ st.markdown(
 with st.sidebar:
     st.markdown('<div class="eyebrow">Control room</div>', unsafe_allow_html=True)
     st.header("Live disruption controls")
-    st.caption("Change operational conditions, then recalculate the schedule.")
+    st.caption("Choose the workshop conditions, then apply them to recalculate the schedule.")
+    st.info("The demo starts with all resources available. Add an outage or absence to explore disruption recovery.")
     offline = st.multiselect(
         "Service bays unavailable",
         bays.bay_id.tolist(),
-        default=["BAY-03"] if "BAY-03" in bays.bay_id.tolist() else [],
+        default=[],
+        help="Select one or more bays that are unavailable for this scenario. No disruption is applied by default.",
     )
     absent = st.multiselect("Technicians absent", techs.tech_id.tolist(), default=[])
     st.divider()
@@ -234,8 +236,8 @@ with st.sidebar:
         help="Requires OPENAI_API_KEY. The language model provides triage only; CP-SAT controls assignments.",
     )
     recalculate = st.button("Recalculate schedule", type="primary", use_container_width=True)
-    if st.button("Generate a new workshop day", use_container_width=True):
-        st.session_state.seed = int(seed) + 1
+    if st.button("Create scenario from seed", use_container_width=True):
+        st.session_state.seed = int(seed)
         st.session_state.scenario = create_day(st.session_state.seed)
         st.session_state.result = None
         st.session_state.baseline = None
@@ -344,7 +346,7 @@ with k5:
 # Main dashboard tabs
 # ---------------------------------------------------------------------
 schedule_tab, insights_tab, benchmark_tab, manager_tab = st.tabs(
-    ["Live operations", "Agent intelligence", "Research & benchmark", "Manager review"]
+    ["Today's workshop", "AI & decisions", "Research & results", "Manager approval"]
 )
 
 with schedule_tab:
@@ -506,8 +508,9 @@ with insights_tab:
         st.json(verification)
 
 with benchmark_tab:
-    st.markdown('<div class="section-kicker">Experimental design and validation</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-kicker">Research workspace</div>', unsafe_allow_html=True)
     st.subheader("Dynamic Workshop Rescheduling Benchmark")
+    st.caption("Explore the synthetic benchmark, inspect the scenario design and review experiment outputs. Technical run commands are kept in a collapsed guide below.")
     st.write(
         "DWR-Bench is a reproducible synthetic benchmark for dynamic workshop scheduling. "
         "It contains 2,000 generated workshop days and 67,168 booking records in the committed v1.0.0 dataset."
@@ -620,36 +623,43 @@ with benchmark_tab:
         "The greedy method is a deterministic priority-first heuristic; CP-SAT optimizes the constrained objective."
     )
 
-    st.subheader("Reproducible benchmark commands")
-    st.markdown("Run these commands **in order** from the repository root.")
+    st.subheader("What the benchmark measures")
+    metric_cols = st.columns(3)
+    with metric_cols[0]:
+        st.markdown("**Operational outcomes**")
+        st.write("Scheduled and escalated jobs, on-time rate, mean tardiness and resource utilisation.")
+    with metric_cols[1]:
+        st.markdown("**Solver performance**")
+        st.write("CP-SAT status, solve time, bounded replanning attempts and comparison with the greedy baseline.")
+    with metric_cols[2]:
+        st.markdown("**Reliability**")
+        st.write("Independent constraint checks, verification pass rate and unresolved review cases.")
 
-    st.markdown("**1. Generate the 2,000-day synthetic dataset**")
-    st.code("python -m src.data_prep", language="bash")
+    st.subheader("Research workflow")
+    flow_cols = st.columns(4)
+    workflow = [
+        ("1 · Generate", "Create the seeded synthetic benchmark."),
+        ("2 · Profile", "Check data quality and utilisation targets."),
+        ("3 · Evaluate", "Run paired solver and triage experiments."),
+        ("4 · Report", "Compare outcomes with uncertainty intervals."),
+    ]
+    for column, (heading, description) in zip(flow_cols, workflow):
+        with column:
+            st.markdown(f"**{heading}**")
+            st.caption(description)
 
-    st.markdown("**2. Analyse dataset integrity and statistical profiles**")
-    st.code("python scripts/analyze_benchmark.py", language="bash")
-
-    st.markdown("**3. Run the solver benchmark on a reproducible 30-day sample**")
-    st.code(
-        "python scripts/run_benchmark.py --days 2000 --evaluate-days 30 --seed 20261214 --time-limit 5",
-        language="bash",
-    )
-
-    st.info(
-        "The 2,000-day dataset is generated independently from solver evaluation. "
-        "The command above evaluates only a 30-day sample, not all 2,000 days. "
-        "To attempt a full evaluation, replace --evaluate-days 30 with --evaluate-days 2000. "
-        "A full run may take substantially longer and depends on available compute resources."
-    )
-    st.subheader("Research metrics")
-    st.markdown(
-        "- Scheduled, escalated and review-required bookings\n"
-        "- Mean tardiness and on-time rate\n"
-        "- Realized utilization by regime and disruption type\n"
-        "- CP-SAT status, per-call runtime and total replanning runtime\n"
-        "- Independent verification pass rate and hard-constraint violations\n"
-        "- Greedy-versus-CP-SAT performance under identical scenarios"
-    )
+    with st.expander("Technical run guide · commands for researchers", expanded=False):
+        st.write("Run these commands from the repository root. Dataset generation and solver evaluation are separate steps.")
+        st.markdown("**1. Generate the 2,000-day synthetic dataset**")
+        st.code("python -m src.data_prep", language="bash")
+        st.markdown("**2. Analyse dataset integrity and statistical profiles**")
+        st.code("python scripts/analyze_benchmark.py", language="bash")
+        st.markdown("**3. Run a reproducible 30-day CP-SAT and greedy comparison**")
+        st.code("python scripts/run_benchmark.py --days 2000 --evaluate-days 30 --seed 20261214 --time-limit 5", language="bash")
+        st.markdown("**4. Run paired rule-based versus LLM triage experiments**")
+        st.code("python scripts/run_agent_comparison.py --days 2000 --evaluate-days 3 --seed 20261214 --time-limit 5 --triage-modes both", language="bash")
+        st.warning("The paired LLM experiment makes an API request for each booking and each feedback-driven re-triage. Start with 3 days, confirm API usage, then increase the sample. It requires OPENAI_API_KEY. A requested LLM run that falls back to rules is explicitly counted in the output.")
+        st.caption("The 2,000-day dataset is not the same as 2,000 solver-evaluated days. Always report generated days, attempted days, completed days, solver calls, solver statuses and the per-call time limit separately.")
     with st.expander("Statistical interpretation and limitations"):
         st.write(
             "The generator uses log-normal repair-duration sampling and fixed, documented scenario assumptions. "
