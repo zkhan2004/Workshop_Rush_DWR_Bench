@@ -189,9 +189,7 @@ def run_comparison(days, evaluate_days, time_limit, output_dir, triage_modes):
             "solver_status_counts": successful["solver_status"].value_counts().to_dict() if not successful.empty else {},
             "verification_pass_rate": float(successful["verification_valid"].astype(bool).mean()) if not successful.empty else None,
             "mean_scheduled": float(successful["scheduled"].mean()) if not successful.empty and "scheduled" in successful else None,
-            "mean_escalated": float(successful["escalated"].mean()) if not successful and "escalated" in successful else (
-                float(successful["escalated"].mean()) if not successful.empty and "escalated" in successful else None
-            ),
+            "mean_escalated": float(successful["escalated"].mean()) if not successful.empty and "escalated" in successful else None,
             "mean_tardiness_min": float(successful["mean_tardiness_min"].dropna().mean()) if not successful.empty and successful["mean_tardiness_min"].notna().any() else None,
             "mean_on_time_rate": float(successful["on_time_rate"].dropna().mean()) if not successful.empty and successful["on_time_rate"].notna().any() else None,
             "llm_structured_decisions": int(successful["triage_structured_llm_count"].fillna(0).sum()) if not successful.empty and "triage_structured_llm_count" in successful else 0,
