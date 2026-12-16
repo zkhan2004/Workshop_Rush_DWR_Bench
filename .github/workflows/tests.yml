@@ -31,3 +31,5 @@ jobs:
         run: python scripts/analyze_benchmark.py --output /tmp/dwr-bench-analysis.json
       - name: Smoke-test the CP-SAT benchmark runner
         run: python scripts/run_benchmark.py --days 3 --evaluate-days 3 --seed 20261214 --time-limit 5 --output /tmp/dwr-bench-ci
+      - name: Smoke-test paired triage comparison without API
+        run: python scripts/run_agent_comparison.py --days 3 --evaluate-days 3 --seed 20261214 --time-limit 5 --triage-modes rules --output /tmp/dwr-agent-comparison-ci
