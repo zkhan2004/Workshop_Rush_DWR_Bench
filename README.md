@@ -120,6 +120,31 @@ pip install -r requirements-llm.txt
 
 Set `OPENAI_API_KEY` in the environment before launching the app, or configure it in Streamlit Community Cloud secrets. The LLM triage toggle is off by default. If no key is available or the API call fails, the triage agent uses its deterministic fallback. The LLM does not assign bays, technicians or timestamps; CP-SAT remains responsible for scheduling.
 
+## Paired rule-based versus LLM triage experiment
+
+The paired experiment evaluates rule-based triage and optional LLM triage on the same generated workshop days, with the same disruption inputs and CP-SAT time limit. It also records a greedy schedule using the priority-enriched bookings for each triage mode.
+
+Start with a small sample:
+
+```bash
+python scripts/run_agent_comparison.py --days 2000 --evaluate-days 3 --seed 20261214 --time-limit 5 --triage-modes both
+```
+
+The `both` mode requires `OPENAI_API_KEY` and can incur API charges. Each booking may trigger a structured LLM call, and verifier-driven replanning can trigger another triage pass. Increase the sample only after checking the API usage and the first output.
+
+For a no-API baseline:
+
+```bash
+python scripts/run_agent_comparison.py --days 2000 --evaluate-days 30 --seed 20261214 --time-limit 5 --triage-modes rules
+```
+
+Outputs:
+
+- `data/agent_comparison_results.csv` — one row per day and requested triage mode, including solver statuses, verification, greedy metrics, structured LLM decisions and rule-fallback counts.
+- `data/agent_comparison_summary.json` — per-mode aggregate metrics and, when both modes are run, paired LLM-minus-rules differences with bootstrap 95% intervals.
+
+A requested LLM run is not automatically a successful LLM experiment: inspect `triage_structured_llm_count`, `triage_rule_fallback_count` and `triage_fallback_rate`. If all calls fall back to rules, report that the LLM condition was not successfully evaluated. The LLM is advisory and cannot assign resources or timestamps.
+
 ## Automated tests
 
 ```bash
