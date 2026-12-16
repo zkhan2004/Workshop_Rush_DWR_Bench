@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import os
 import sys
 from pathlib import Path
 
@@ -458,6 +459,18 @@ with insights_tab:
     st.markdown('<div class="section-kicker">Multi-agent decision support</div>', unsafe_allow_html=True)
     st.subheader("Agent 2 · AI triage")
     st.markdown('<p class="panel-note">Triage interprets advisor notes and customer context, proposes urgency and possible lower-priority deferrals, and passes those advisory preferences to CP-SAT. It never assigns bays, technicians or appointment times.</p>', unsafe_allow_html=True)
+    if use_llm and not os.getenv("OPENAI_API_KEY"):
+        st.warning("LLM triage is enabled in the controls, but OPENAI_API_KEY is not configured. This run uses the transparent rule-based fallback; no LLM decision should be reported.")
+    triage_sources = triage["source"].value_counts().to_dict() if not triage.empty and "source" in triage else {}
+    llm_decisions = int(triage_sources.get("openai_structured", 0))
+    fallback_decisions = int(len(triage) - llm_decisions) if use_llm else 0
+    t1, t2, t3 = st.columns(3)
+    with t1:
+        metric_card("STRUCTURED LLM DECISIONS", str(llm_decisions), "Confirmed model tool-calls")
+    with t2:
+        metric_card("RULE-BASED DECISIONS", str(len(triage) - llm_decisions), "Transparent triage outputs")
+    with t3:
+        metric_card("LLM FALLBACKS", str(fallback_decisions), "Only relevant when LLM is enabled")
     if not triage.empty:
         triage_view = triage.merge(
             bookings[["job_id", "job_title", "priority", "customer_tier", "parts_delayed"]],
