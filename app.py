@@ -723,6 +723,8 @@ with benchmark_tab:
         st.code("python scripts/run_benchmark.py --days 2000 --evaluate-days 30 --seed 20261214 --time-limit 5", language="bash")
         st.markdown("**4. Run paired rule-based versus LLM triage experiments**")
         st.code("python scripts/run_agent_comparison.py --days 2000 --evaluate-days 3 --seed 20261214 --time-limit 5 --triage-modes both", language="bash")
+        st.markdown("**5. Check generator sensitivity across three independent seeds**")
+        st.code("python scripts/run_sensitivity.py --seeds 20261214,20261215,20261216 --days-per-seed 2000", language="bash")
         st.warning("The paired LLM experiment makes an API request for each booking and each feedback-driven re-triage. Start with 3 days, confirm API usage, then increase the sample. It requires OPENAI_API_KEY. A requested LLM run that falls back to rules is explicitly counted in the output.")
         st.caption("The 2,000-day dataset is not the same as 2,000 solver-evaluated days. Always report generated days, attempted days, completed days, solver calls, solver statuses and the per-call time limit separately.")
     with st.expander("Statistical interpretation and limitations"):
