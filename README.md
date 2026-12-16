@@ -162,7 +162,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-GitHub Actions also checks Python syntax, runs the test suite and executes a small three-day CP-SAT benchmark smoke test on pushes and pull requests targeting `main` or `research-upgrade`.
+GitHub Actions checks Python syntax, runs the test suite, validates the committed DWR-Bench profile, and smoke-tests both the CP-SAT benchmark runner and the no-API paired triage experiment on pushes and pull requests targeting `main` or `research-upgrade`.
 
 ## Docker
 
