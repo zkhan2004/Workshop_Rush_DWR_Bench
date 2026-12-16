@@ -199,6 +199,12 @@ if "scenario" not in st.session_state:
 
 bookings, bays, techs, scenario_meta = st.session_state.scenario
 
+# Reset disruption selectors after a new scenario is generated, before
+# Streamlit instantiates the corresponding widgets on this rerun.
+if st.session_state.pop("reset_disruption_widgets", False):
+    st.session_state["offline_bays"] = [scenario_meta["bay_down"]] if scenario_meta.get("bay_down") else []
+    st.session_state["absent_technicians"] = [scenario_meta["absent_technician"]] if scenario_meta.get("absent_technician") else []
+
 
 # ---------------------------------------------------------------------
 # Header and controls
@@ -231,10 +237,12 @@ with st.sidebar:
         "Service bays unavailable",
         bays.bay_id.tolist(),
         default=default_offline,
+        key="offline_bays",
         help="Select one or more bays that are unavailable for this scenario.",
     )
     absent = st.multiselect(
         "Technicians absent", techs.tech_id.tolist(), default=default_absent,
+        key="absent_technicians",
         help="Select technicians who cannot work during this scenario.",
     )
     st.divider()
@@ -252,6 +260,7 @@ with st.sidebar:
         st.session_state.seed = int(seed)
         st.session_state.regime = regime_choice
         st.session_state.scenario = create_day(st.session_state.seed, regime_choice)
+        st.session_state.reset_disruption_widgets = True
         st.session_state.result = None
         st.session_state.baseline = None
         st.session_state.approved = False
