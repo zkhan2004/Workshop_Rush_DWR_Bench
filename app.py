@@ -117,12 +117,11 @@ st.markdown(
 # Helpers
 # ---------------------------------------------------------------------
 @st.cache_data(show_spinner=False)
-def create_day(seed: int):
+def create_day(seed: int, regime: str = "Peak/Rush"):
     return generate_workshop_day(
         seed=seed,
-        regime="Peak/Rush",
+        regime=regime,
         day_id=f"LIVE-{seed}",
-        booking_count=26,
     )
 
 
@@ -187,6 +186,8 @@ def readable_plan(plan):
 # ---------------------------------------------------------------------
 if "seed" not in st.session_state:
     st.session_state.seed = 42
+if "regime" not in st.session_state:
+    st.session_state.regime = "Peak/Rush"
 if "approved" not in st.session_state:
     st.session_state.approved = False
 if "result" not in st.session_state:
@@ -194,7 +195,7 @@ if "result" not in st.session_state:
 if "baseline" not in st.session_state:
     st.session_state.baseline = None
 if "scenario" not in st.session_state:
-    st.session_state.scenario = create_day(st.session_state.seed)
+    st.session_state.scenario = create_day(st.session_state.seed, st.session_state.regime)
 
 bookings, bays, techs, scenario_meta = st.session_state.scenario
 
@@ -218,13 +219,24 @@ with st.sidebar:
     st.header("Live disruption controls")
     st.caption("Choose the workshop conditions, then apply them to recalculate the schedule.")
     st.info("The demo starts with all resources available. Add an outage or absence to explore disruption recovery.")
+    regime_choice = st.selectbox(
+        "Workshop demand scenario",
+        ["Normal", "Peak/Rush", "Cascading Outage"],
+        index=["Normal", "Peak/Rush", "Cascading Outage"].index(scenario_meta["regime"]),
+        help="Choose Normal, Peak/Rush or a cascading outage with a bay failure, technician absence and parts delays.",
+    )
+    default_offline = [scenario_meta["bay_down"]] if scenario_meta.get("bay_down") else []
+    default_absent = [scenario_meta["absent_technician"]] if scenario_meta.get("absent_technician") else []
     offline = st.multiselect(
         "Service bays unavailable",
         bays.bay_id.tolist(),
-        default=[],
-        help="Select one or more bays that are unavailable for this scenario. No disruption is applied by default.",
+        default=default_offline,
+        help="Select one or more bays that are unavailable for this scenario.",
     )
-    absent = st.multiselect("Technicians absent", techs.tech_id.tolist(), default=[])
+    absent = st.multiselect(
+        "Technicians absent", techs.tech_id.tolist(), default=default_absent,
+        help="Select technicians who cannot work during this scenario.",
+    )
     st.divider()
     seed = st.number_input(
         "Scenario seed", min_value=1, max_value=999999,
@@ -238,7 +250,8 @@ with st.sidebar:
     recalculate = st.button("Recalculate schedule", type="primary", use_container_width=True)
     if st.button("Create scenario from seed", use_container_width=True):
         st.session_state.seed = int(seed)
-        st.session_state.scenario = create_day(st.session_state.seed)
+        st.session_state.regime = regime_choice
+        st.session_state.scenario = create_day(st.session_state.seed, regime_choice)
         st.session_state.result = None
         st.session_state.baseline = None
         st.session_state.approved = False
@@ -622,6 +635,49 @@ with benchmark_tab:
         "Both methods receive the same live bookings, unavailable bays and absent technicians. "
         "The greedy method is a deterministic priority-first heuristic; CP-SAT optimizes the constrained objective."
     )
+
+    # Display persisted paired experiment results when a researcher has run them locally.
+    comparison_path = ROOT / "data" / "agent_comparison_results.csv"
+    summary_path = ROOT / "data" / "agent_comparison_summary.json"
+    st.subheader("Paired triage experiment results")
+    if comparison_path.exists():
+        try:
+            experiment_rows = pd.read_csv(comparison_path)
+            st.caption("Results below are loaded from the last saved paired experiment. Check the requested mode and LLM fallback counts before interpreting the comparison.")
+            if "triage_mode_requested" in experiment_rows.columns:
+                mode_summary = experiment_rows.groupby("triage_mode_requested").agg(
+                    evaluated_days=("day_id", "nunique"),
+                    mean_scheduled=("scheduled", "mean"),
+                    mean_escalated=("escalated", "mean"),
+                    verification_pass_rate=("verification_valid", "mean"),
+                    structured_llm_decisions=("triage_structured_llm_count", "sum"),
+                    rule_fallback_decisions=("triage_rule_fallback_count", "sum"),
+                ).reset_index()
+                st.dataframe(mode_summary, use_container_width=True, hide_index=True)
+                if {"triage_mode_requested", "scheduled"}.issubset(experiment_rows.columns):
+                    chart = px.box(
+                        experiment_rows, x="triage_mode_requested", y="scheduled",
+                        color="triage_mode_requested", points="all",
+                        title="Scheduled bookings by requested triage mode",
+                    )
+                    st.plotly_chart(style_figure(chart, 320), use_container_width=True)
+            if summary_path.exists():
+                import json
+                with open(summary_path, "r", encoding="utf-8") as summary_file:
+                    experiment_summary = json.load(summary_file)
+                with st.expander("Paired differences and experiment metadata"):
+                    st.json(experiment_summary.get("paired_llm_minus_rules", {}))
+                    st.json(experiment_summary.get("mode_summary", {}))
+            st.download_button(
+                "Download paired experiment results (CSV)",
+                data=experiment_rows.to_csv(index=False).encode("utf-8"),
+                file_name="agent_comparison_results.csv",
+                mime="text/csv",
+            )
+        except Exception as exc:
+            st.warning(f"Saved paired experiment results could not be displayed: {exc}")
+    else:
+        st.info("No paired triage experiment has been run yet. Use the collapsed researcher run guide below; the results will appear here automatically when the CSV is saved in the data folder.")
 
     st.subheader("What the benchmark measures")
     metric_cols = st.columns(3)
