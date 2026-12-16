@@ -76,3 +76,14 @@ For every experiment, record:
 - synthetic-data assumptions and limitations.
 
 A 2,000-day synthetic dataset is a benchmark resource, not proof of statistical validity or real-world effectiveness. Domain calibration and evaluation with appropriately governed real operational data remain future work.
+
+
+## 6. Multi-seed generator sensitivity
+
+Run the generator under multiple independent seeds:
+
+```bash
+python scripts/run_sensitivity.py --seeds 20261214,20261215,20261216 --days-per-seed 2000
+```
+
+The script reports seed-level and pooled day-level utilization summaries, booking volume and target-band coverage by regime. It writes `sensitivity_results.csv` and `sensitivity_summary.json` beneath `data/sensitivity/`. This is sensitivity analysis of the synthetic generator only; it does not evaluate CP-SAT and does not establish external validity. Pre-specify seeds and report any generated days outside the target bands rather than silently discarding them.
