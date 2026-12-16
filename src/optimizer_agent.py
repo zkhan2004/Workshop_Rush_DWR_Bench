@@ -81,6 +81,11 @@ def solve_schedule(
         ).upper()
 
         weight = PRIORITY_WEIGHT.get(priority, 10)
+        # Agent 2's portfolio negotiation is advisory: proposed lower-priority
+        # candidates receive a modestly reduced deferral penalty. Hard resource,
+        # skill, shift and non-overlap constraints remain unchanged.
+        if bool(row.get("negotiation_defer_candidate", False)):
+            weight = max(1, weight // 2)
 
         compatible_bays = [
             b for b in bay_records
