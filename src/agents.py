@@ -27,6 +27,23 @@ def _assignment_feedback(plan, verification):
     return feedback
 
 
+def _attach_triage_recommendations(bookings, triage):
+    """Merge advisory triage outputs and expose proposed deferrals to CP-SAT."""
+    columns = [
+        "job_id", "recommended_priority", "compensation_tier", "rationale",
+        "recovery_action", "tradeoff_rationale",
+        "displacement_candidate_job_ids", "source",
+    ]
+    enriched = bookings.merge(triage[columns], on="job_id", how="left")
+    enriched = enriched.rename(columns={"recommended_priority": "triage_priority"})
+    candidate_ids = set()
+    for value in enriched["displacement_candidate_job_ids"].tolist():
+        if isinstance(value, (list, tuple, set)):
+            candidate_ids.update(str(item) for item in value)
+    enriched["negotiation_defer_candidate"] = enriched["job_id"].astype(str).isin(candidate_ids)
+    return enriched
+
+
 def run_neuro_symbolic_pipeline(
     bookings,
     bays,
@@ -38,12 +55,7 @@ def run_neuro_symbolic_pipeline(
     max_replans=3,
 ):
     triage = triage_bookings(bookings, use_llm=use_llm)
-    enriched = bookings.merge(
-        triage[["job_id", "recommended_priority", "compensation_tier", "rationale", "recovery_action", "tradeoff_rationale", "displacement_candidate_job_ids", "source"]],
-        on="job_id",
-        how="left",
-    )
-    enriched = enriched.rename(columns={"recommended_priority": "triage_priority"})
+    enriched = _attach_triage_recommendations(bookings, triage)
 
     forbidden_assignments = set()
     replan_history = []
@@ -98,15 +110,7 @@ def run_neuro_symbolic_pipeline(
             use_llm=use_llm,
             verifier_feedback=verification.get("violations", []),
         )
-        enriched = bookings.merge(
-            triage[[
-                "job_id", "recommended_priority", "compensation_tier",
-                "rationale", "recovery_action", "tradeoff_rationale",
-                "displacement_candidate_job_ids", "source",
-            ]],
-            on="job_id",
-            how="left",
-        ).rename(columns={"recommended_priority": "triage_priority"})
+        enriched = _attach_triage_recommendations(bookings, triage)
 
     solver_feasible = solver_meta.get("status") in ("OPTIMAL", "FEASIBLE")
     publishable = bool(verification["valid"] and solver_feasible)
@@ -114,6 +118,7 @@ def run_neuro_symbolic_pipeline(
     solver_meta["replan_attempts"] = len(replan_history)
     solver_meta["replan_history"] = replan_history
     solver_meta["verifier_feedback_exclusions"] = len(forbidden_assignments)
+    solver_meta["negotiation_defer_candidate_count"] = int(enriched["negotiation_defer_candidate"].sum())
     solver_meta["total_solver_wall_time_sec"] = round(
         sum(item["solver_wall_time_sec"] for item in replan_history), 6
     )
