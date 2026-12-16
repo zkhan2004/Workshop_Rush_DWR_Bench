@@ -448,7 +448,7 @@ with schedule_tab:
 with insights_tab:
     st.markdown('<div class="section-kicker">Multi-agent decision support</div>', unsafe_allow_html=True)
     st.subheader("Agent 2 · AI triage")
-    st.markdown('<p class="panel-note">Triage interprets advisor notes and customer context. It recommends urgency and recovery actions; it does not assign bays, technicians or appointment times.</p>', unsafe_allow_html=True)
+    st.markdown('<p class="panel-note">Triage interprets advisor notes and customer context, proposes urgency and possible lower-priority deferrals, and passes those advisory preferences to CP-SAT. It never assigns bays, technicians or appointment times.</p>', unsafe_allow_html=True)
     if not triage.empty:
         triage_view = triage.merge(
             bookings[["job_id", "job_title", "priority", "customer_tier", "parts_delayed"]],
