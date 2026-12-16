@@ -215,6 +215,8 @@ Workshop_Rush_DWR_Bench/
 │   ├── dwr_bench_bookings.csv
 │   └── dwr_bench_manifest.json
 ├── scripts/run_benchmark.py
+├── scripts/run_agent_comparison.py
+├── scripts/run_sensitivity.py
 ├── scripts/analyze_benchmark.py
 ├── docs/RESEARCH_VALIDATION.md
 ├── src/
@@ -229,6 +231,9 @@ Workshop_Rush_DWR_Bench/
 │   ├── test_data_prep.py
 │   ├── test_evaluation.py
 │   ├── test_replanning.py
+│   ├── test_negotiation.py
+│   ├── test_agent_comparison.py
+│   ├── test_sensitivity.py
 │   └── test_verification.py
 ├── requirements.txt
 ├── requirements-llm.txt
