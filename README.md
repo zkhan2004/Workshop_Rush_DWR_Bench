@@ -192,10 +192,12 @@ Bookings + advisor notes + disruption state
      + export             + bounded CP-SAT replan
 ```
 
-## Professor handover and results record
+## Professor handover and research experiments
 
 - [Professor-facing research upgrade handover](docs/PROFESSOR_HANDOVER.md) — maps the review comments to the implementation, provides reproducible commands and states remaining empirical work.
+- [Reproducible experiment protocol](docs/EXPERIMENT_PROTOCOL.md) — defines benchmark, baseline, sensitivity and optional LLM-ablation procedures.
 - [Experimental results record](docs/EXPERIMENTAL_RESULTS_RECORD.md) — use this to record actual measured results; do not replace placeholders with estimates.
+- [Research experiment workflow](.github/workflows/research-experiments.yml) — runs the 30-day CP-SAT/greedy evaluation, three-seed generator sensitivity and rules-based triage comparison; results are saved as a GitHub Actions artifact. Run it manually after the PR is merged into the default branch.
 
 ## Research and reporting cautions
 
