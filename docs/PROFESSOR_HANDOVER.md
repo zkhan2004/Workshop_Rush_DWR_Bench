@@ -116,10 +116,12 @@ Use the output CSV and JSON files from the scripts as the source of reported num
 - `scripts/run_agent_comparison.py` — paired triage-mode comparison.
 - `scripts/run_sensitivity.py` — multi-seed generator sensitivity.
 - `scripts/analyze_benchmark.py` — benchmark integrity and statistical profile.
-- `docs/RESEARCH_VALIDATION.md` — detailed experimental protocol.
+- `docs/RESEARCH_VALIDATION.md` — benchmark interpretation and validation guidance.
+- `docs/EXPERIMENT_PROTOCOL.md` — reproducible experiment settings and reporting protocol.
+- `.github/workflows/research-experiments.yml` — automated research run; after the PR is merged into the default branch, start it from GitHub Actions using **Run workflow** and download the `workshop-rush-research-results` artifact.
 
 ## 9. Current completion status
 
 The architecture, benchmark generator, independent verification loop, baseline comparator and experiment runners are present in the repository. A regression test and benchmark-integrity checks have been added for the simultaneous cascading-outage conditions.
 
-**The full experimental runs and their measured results remain to be generated and reviewed before quantitative conclusions or a final conference manuscript are submitted.** This handover is therefore a technical progress package for academic feedback, not a claim that the final empirical study is complete.
+**The full experimental runs and their measured results remain to be generated and reviewed before quantitative conclusions or a final conference manuscript are submitted.** The repository now includes a GitHub Actions workflow for the initial 30-day CP-SAT/greedy evaluation, three-seed generator sensitivity analysis and rules-based triage comparison. It must be manually started after the pull request is merged into the default branch; the generated outputs are retained as a downloadable Actions artifact. Optional LLM experiments are deliberately excluded from the automated run because they require a configured API key and may incur charges. This handover is therefore a technical progress package for academic feedback, not a claim that the final empirical study is complete.
