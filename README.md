@@ -192,6 +192,11 @@ Bookings + advisor notes + disruption state
      + export             + bounded CP-SAT replan
 ```
 
+## Professor handover and results record
+
+- [Professor-facing research upgrade handover](docs/PROFESSOR_HANDOVER.md) — maps the review comments to the implementation, provides reproducible commands and states remaining empirical work.
+- [Experimental results record](docs/EXPERIMENTAL_RESULTS_RECORD.md) — use this to record actual measured results; do not replace placeholders with estimates.
+
 ## Research and reporting cautions
 
 - DWR-Bench is a proposed synthetic benchmark, not a real-world industry dataset.
