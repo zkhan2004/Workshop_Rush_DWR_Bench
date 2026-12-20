@@ -42,6 +42,24 @@ def _duration(rng, mean, sigma):
     return int(np.clip(round(rng.lognormal(mu, sigma)), 25, 240))
 
 
+def _ensure_cascading_parts_delay(rows, parts_delayed, rng):
+    """Guarantee at least one parts-delay dependency in every cascading outage day.
+
+    This mutates the selected booking row so the release time reflects the
+    dependency. The caller records the final count from the booking flags.
+    """
+    if not rows or parts_delayed:
+        return rows
+    selected = int(rng.integers(0, len(rows)))
+    row = rows[selected]
+    row["parts_delayed"] = True
+    row["release_min"] = max(int(row.get("release_min", 0)), int(rng.integers(120, 301)))
+    note = str(row.get("advisor_notes", ""))
+    if "PARTS DELAY:" not in note:
+        row["advisor_notes"] = note + " PARTS DELAY: replacement component pending."
+    return rows
+
+
 def generate_workshop_day(seed=42, regime="Normal", day_id="DAY-0001", booking_count=None):
     if regime not in REGIMES:
         raise ValueError(f"regime must be one of {REGIMES}")
@@ -131,6 +149,12 @@ def generate_workshop_day(seed=42, regime="Normal", day_id="DAY-0001", booking_c
             "customer_tier":str(rng.choice(["standard","loyalty","fleet"],p=[.65,.2,.15])),
             "parts_delayed":parts_delayed_flag,
         })
+
+    if regime == "Cascading Outage":
+        rows = _ensure_cascading_parts_delay(rows, parts_delayed, rng)
+        parts_delayed = [
+            row["job_id"] for row in rows if bool(row.get("parts_delayed", False))
+        ]
 
     bookings = pd.DataFrame(rows)
     realized_utilization = float(bookings.duration_min.sum() / (active_bays * 600))
