@@ -27,3 +27,16 @@ def test_generated_day_is_reproducible_for_a_fixed_seed():
     second, _, _, second_meta = generate_workshop_day(seed=1234, regime="Cascading Outage")
     assert first.equals(second)
     assert first_meta == second_meta
+
+
+def test_cascading_outage_always_contains_all_three_disruptions_across_seeds():
+    for seed in range(50):
+        jobs, _, _, meta = generate_workshop_day(
+            seed=seed, regime="Cascading Outage", day_id=f"OUTAGE-{seed:03d}"
+        )
+        assert meta["bay_down"]
+        assert meta["absent_technician"]
+        assert jobs["parts_delayed"].astype(bool).any()
+        assert meta["parts_delay_count"] >= 1
+        assert meta["parts_delay_count"] == int(jobs["parts_delayed"].astype(bool).sum())
+

@@ -1,0 +1,61 @@
+name: Research experiments
+
+on:
+  push:
+    branches:
+      - professor-submission-upgrade
+    paths:
+      - '.github/workflows/research-experiments.yml'
+      - 'docs/EXPERIMENT_PROTOCOL.md'
+      - 'scripts/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'requirements*.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reproducible-experiments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Record environment
+        run: |
+          python --version
+          python -m pip freeze > artifacts-pip-freeze.txt
+          git rev-parse HEAD > artifacts-commit.txt
+      - name: Validate benchmark integrity
+        run: |
+          mkdir -p artifacts
+          python scripts/analyze_benchmark.py --output artifacts/dwr_bench_analysis.json
+      - name: Evaluate CP-SAT against greedy baseline
+        run: |
+          python scripts/run_benchmark.py --days 2000 --evaluate-days 30 --seed 20261214 --time-limit 5 --output artifacts/cp_sat_vs_greedy
+      - name: Run multi-seed generator sensitivity
+        run: |
+          python scripts/run_sensitivity.py --seeds 20261214,20261215,20261216 --days-per-seed 2000 --output artifacts/sensitivity
+      - name: Run rules-based triage comparison
+        run: |
+          python scripts/run_agent_comparison.py --days 2000 --evaluate-days 30 --seed 20261214 --time-limit 5 --triage-modes rules --output artifacts/triage_rules
+      - name: Upload experiment outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workshop-rush-research-results
+          path: |
+            artifacts/
+            artifacts-pip-freeze.txt
+            artifacts-commit.txt
+          if-no-files-found: warn
+          retention-days: 30
