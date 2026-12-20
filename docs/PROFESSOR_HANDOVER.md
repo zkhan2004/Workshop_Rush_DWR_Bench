@@ -5,7 +5,7 @@
 **Prepared for:** Professor Siddhaling  
 **Project team:** Zuha Khan and Sana Fathima  
 **Repository:** https://github.com/zkhan2004/Workshop_Rush_DWR_Bench  
-**Working branch:** `professor-submission-upgrade`
+**Current branch:** `research-upgrade` (the professor-submission changes were merged from `professor-submission-upgrade`)
 
 ## 1. Purpose of this handover
 
