@@ -33,3 +33,5 @@ jobs:
         run: python scripts/run_benchmark.py --days 3 --evaluate-days 3 --seed 20261214 --time-limit 5 --output /tmp/dwr-bench-ci
       - name: Smoke-test paired triage comparison without API
         run: python scripts/run_agent_comparison.py --days 3 --evaluate-days 3 --seed 20261214 --time-limit 5 --triage-modes rules --output /tmp/dwr-agent-comparison-ci
+      - name: Smoke-test multi-seed sensitivity runner
+        run: python scripts/run_sensitivity.py --seeds 20261214,20261215 --days-per-seed 3 --output /tmp/dwr-sensitivity-ci
