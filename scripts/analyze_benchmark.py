@@ -80,6 +80,10 @@ def analyze(days_path, bookings_path, output_path):
             ),
         }
 
+    cascading_days = days[days["regime"] == "Cascading Outage"]
+    cascading_jobs = jobs[jobs["day_id"].isin(cascading_days["day_id"])]
+    cascading_parts = cascading_jobs["parts_delayed"].astype(str).str.lower().isin(["true", "1"])
+
     expected = {"Normal", "Peak/Rush", "Cascading Outage"}
     report["checks"] = {
         "all_three_regimes_present": expected.issubset(set(days["regime"])),
@@ -89,6 +93,20 @@ def analyze(days_path, bookings_path, output_path):
         "all_days_within_regime_utilization_bands": all(
             item["days_within_target_band"] == item["days"]
             for item in report["regimes"].values()
+        ),
+        "all_cascading_days_have_bay_failure": bool(
+            len(cascading_days) > 0
+            and cascading_days["bay_down"].fillna("").astype(str).str.strip().ne("").all()
+        ),
+        "all_cascading_days_have_technician_absence": bool(
+            len(cascading_days) > 0
+            and cascading_days["absent_technician"].fillna("").astype(str).str.strip().ne("").all()
+        ),
+        "all_cascading_days_have_parts_delay": bool(
+            len(cascading_days) > 0
+            and cascading_jobs.assign(_parts=cascading_parts)
+                .groupby("day_id")["_parts"].any()
+                .reindex(cascading_days["day_id"], fill_value=False).all()
         ),
     }
     report["checks"]["passed"] = all(report["checks"].values())
