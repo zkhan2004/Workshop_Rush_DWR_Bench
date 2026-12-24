@@ -249,10 +249,6 @@ Workshop_Rush_DWR_Bench/
 └── docker-compose.yml
 ```
 
-## Citation
-
-If you use DWR-Bench in a paper, cite the repository version and record the release tag, generation seed and dataset manifest. Suggested dataset name: **Dynamic Workshop Rescheduling Benchmark (DWR-Bench), v1.0.0**. The repository includes `CITATION.cff`.
-
 ## License
 
 MIT License. See `LICENSE`.
